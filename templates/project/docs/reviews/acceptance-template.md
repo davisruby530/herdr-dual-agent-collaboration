@@ -1,5 +1,7 @@
 # 工单验收报告 (<NN>-acceptance-round<N>.md)
 
+<!-- 关单脚本会读取“复验 commit”和“裁决”两行：格式保持不变，各只出现一次。“四、裁决”中只保留与裁决对应的一节。 -->
+
 > **Spec**：<spec-slug>  
 > **工单**：<NN> <工单标题>  
 > **审查轮次**：Round <N>  
@@ -7,14 +9,15 @@
 > **Reviewer**：<标识与模型>  
 > **审查时间**：<YYYY-MM-DD HH:MM>  
 > **证据快照**：`docs/reviews/<spec-slug>/<NN>-evidence-round<N>.json`  
-> **裁决**：**<ACCEPTED / CHANGES_REQUIRED>**
+> **裁决**：**<ACCEPTED / CHANGES_REQUIRED / SPEC_DEFECT，三选一>**
 
 ---
 
 ## 一、复核范围
 - **沙箱**：`git worktree add --detach /tmp/sandbox-review-<spec-slug>-<NN>-r<N> <commit>`；未纳入 git 的文件已核对 SHA-256：<是 / 不涉及>
 - **工单类型复核**：Coder 声明为 <类型>，Reviewer <同意 / 不同意，理由>
-- **本轮范围**：<Round 1 为全量复核；之后只复核前轮必须修改项及其影响面>
+- **全部测试与关键计算（每轮必做）**：`<命令>` → <通过数 / 总数>
+- **本轮人工复核范围**：<Round 1 为全量；之后以前轮必须修改项及其影响范围为主>
 
 ## 二、验收标准逐条复核
 
@@ -36,7 +39,7 @@
 ## 四、裁决
 
 ### ACCEPTED
-- Coder 可将工单改为 `completed`，并继续下一张可开工的工单。
+- 由关单脚本核对通过后，工单才改为 `completed`；本报告本身不改变工单状态。
 - 可选建议（非阻断）：<如有>
 
 ### CHANGES_REQUIRED
@@ -46,7 +49,10 @@
   - 后果：<为何影响正确性、数据真实性或研究结论>
   - 最低必要修改：<改到什么程度即可通过>
 
-下一轮只复核上述必须修改项。
+下一轮重跑全部测试与关键计算；人工复核以上述必须修改项及其影响范围为主，新发现的回归也属于必须修改项。
 
-### Spec / 工单缺陷（如有）
-<若问题出在 Spec 或工单本身，而非 Coder 实现，在此说明；Coder 应据此上报 Principal>
+### SPEC_DEFECT
+问题出在 Spec 或工单本身，Coder 无法靠修改实现来满足。直接上报 Principal，不计入退回轮次。
+- 缺陷所在：<Spec 或工单的条目原文>
+- 为何无法按原文验收：<矛盾或无法实现之处>
+- 需要 Principal 决定：<问题>

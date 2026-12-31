@@ -51,7 +51,7 @@ _Avoid_: 提交、送审
 _Avoid_: 验收指标、自检指标
 
 **上报 (Escalation)**:
-Coder 暂停 goal 并请求 Principal 裁决的动作；触发于同一工单第 3 轮仍 CHANGES_REQUIRED、Coder 不认可某必须修改项，或发现 Spec/工单本身有缺陷。
+Coder 暂停 goal 并请求 Principal 裁决的动作；触发于同一工单连续 3 轮 CHANGES_REQUIRED、裁决为 SPEC_DEFECT、Coder 不认可某必须修改项或发现 Spec/工单有缺陷、等不到裁决，或关单脚本拒绝。
 _Avoid_: 求助、人工介入
 
 **ACCEPTED**:
@@ -61,3 +61,7 @@ _Avoid_: 通过、自测通过、review 通过
 **CHANGES_REQUIRED**:
 Reviewer 出具的书面退回结论；工单保持 `in_progress`，Coder 修复后递增轮次重新提审。
 _Avoid_: 驳回、打回
+
+**SPEC_DEFECT**:
+Reviewer 出具的书面结论，表示问题出在 Spec 或工单本身；直接上报 Principal，不计入退回轮次。
+_Avoid_: 用 CHANGES_REQUIRED 代替

@@ -19,7 +19,7 @@ mkdir -p "$dest/assets/project" "$dest/references"
 cp "$repo/skills/herdr-dual-agent/SKILL.md" "$dest/"
 cp -R "$repo/templates/project/." "$dest/assets/project/"
 find "$dest" -name '__pycache__' -prune -exec rm -rf {} +
-chmod +x "$dest/assets/project/scripts/wait-for-verdict.sh"
+chmod +x "$dest/assets/project/scripts/wait-for-verdict.sh" "$dest/assets/project/scripts/close-ticket.py"
 cp "$repo/templates/academic_paper_workflow.md" "$repo/templates/ticket-index.md" "$dest/references/"
 { cat "$repo/GLOSSARY.md"; echo; cat "$repo"/docs/adr/*.md; } > "$dest/references/glossary-and-adr.md"
 

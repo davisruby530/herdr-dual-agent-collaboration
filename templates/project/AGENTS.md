@@ -10,7 +10,7 @@
 ## 1. 角色分工
 - **Principal (人类负责人)**：在规划阶段与 agent 共同产出 Spec 与工单，批准工单拆分方案；在执行阶段只处理上报。
 - **Coder (执行智能体)**：在执行阶段逐张实现工单、自检、提审、按裁决返修。
-- **Reviewer (审查智能体)**：在执行阶段独立复核每一轮提审，出具 ACCEPTED 或 CHANGES_REQUIRED。
+- **Reviewer (审查智能体)**：在执行阶段独立复核每一轮提审，出具 ACCEPTED、CHANGES_REQUIRED 或 SPEC_DEFECT。
 
 ## 2. 规划阶段（不适用铁律）
 - 流程：`/grill-with-docs` → `/to-spec` → `/to-tickets`，由 Principal 与单个 agent 完成。
@@ -19,7 +19,7 @@
 
 ## 3. 执行阶段的两大铁律
 1. **逐单必审**：一张工单只有在其所有前置工单都已 `completed` 后才能开工；每张工单完成后必须单独提审。Coder 同一时间只处理一张工单。
-2. **严禁擅自闭环**：只有 Reviewer 的书面 ACCEPTED 才能让工单变为 `completed`。自测通过、`code-review` 通过、运行成功都不等于验收通过。CHANGES_REQUIRED 时工单保持 `in_progress`，Coder 做根因修复后递增轮次重新提审，不得降低断言、删测试或硬编码结果。
+2. **严禁擅自闭环**：只有 Reviewer 的书面 ACCEPTED 才能让工单变为 `completed`，且必须由 `scripts/close-ticket.py` 核对后关单，不得手工改状态（远程 tracker 见第 5 节）。自测通过、`code-review` 通过、运行成功都不等于验收通过。CHANGES_REQUIRED 时工单保持 `in_progress`，Coder 做根因修复后递增轮次重新提审，不得降低断言、删测试或硬编码结果。
 
 ## 4. Coder：单张工单的执行步骤
 1. 从 tracker 选一张可开工的工单（前置工单全部 `completed`；多张可开工时取编号最小者），状态改为 `in_progress`，读取工单全文与 Spec 相关条目。
@@ -27,23 +27,35 @@
    - **代码**：调用 `tdd` 技能，在 Spec 约定的测试接缝上测试先行。
    - **数据**：同代码工单，另需满足数据防线：输入输出多重集守恒（N = N_valid + N_excluded，且无重复键，用 `tools/audit_multiset_integrity.py`）、抽取结果的字符切片硬断言（`source[start:end] == quote`，用 `tools/verify_grounding_assertions.py`）、关键资产 SHA-256 清单、禁止硬编码伪造数据。Reviewer 在沙箱中用同样的工具复跑。
    - **写作**：按工单验收标准与对应写作规范修改，逐条自检。
-3. 代码与数据工单完成后调用 `code-review` 技能自检，并修复其发现的问题。
+3. **每一轮提审前都重跑全部测试**，不只跑与改动有关的部分。代码与数据工单完成后调用 `code-review` 技能自检，并修复其发现的问题。
    - 若当前 agent 没有 `tdd` 或 `code-review` 技能，按测试先行、提交前自审的原则手工执行，并在提审报告中注明。
 4. **提交（commit）本工单的全部改动**，记下 commit hash。复验需要但未纳入 git 的文件（如大型数据），在提审报告中列出路径与 SHA-256。
-5. 按 `docs/reviews/submission-template.md` 写提审报告，保存为 `docs/reviews/<spec-slug>/<NN>-submission-round<N>.md`。
+5. 按 `docs/reviews/submission-template.md` 写提审报告（“提审 commit”一行保持模板格式），保存为 `docs/reviews/<spec-slug>/<NN>-submission-round<N>.md`。
 6. 用 Herdr 通知 Reviewer（见第 8 节），然后进入第 5 节的等待。
 
 ## 5. Coder：提审后的等待与裁决处理
-- **等待方式**：运行 `scripts/wait-for-verdict.sh docs/reviews/<spec-slug>/<NN>-acceptance-round<N>.md`（命令超时设为 600 秒）。退出码 2 表示尚未出结果，**立即再次运行**；退出码 0 表示报告已出现。
+- **等待方式**：运行 `scripts/wait-for-verdict.sh docs/reviews/<spec-slug>/<NN>-acceptance-round<N>.md`（命令超时设为 600 秒）。退出码 0 表示报告已出现；退出码 2 表示超时，按下一条处理。
+- **每次超时都先看 Reviewer 状态**：用 `herdr pane list` 重新确认窗格，再运行 `herdr agent get <PANE_REVIEWER>` 和 `herdr agent read <PANE_REVIEWER> --lines 50`。与上次相比，窗格输出有实质变化，或 `docs/reviews/<spec-slug>/` 出现了本轮的新文件，算有进展；只显示 `working` 但内容没变，不算。
+  - 有进展：超时次数清零，再次运行等待脚本。
+  - 没有进展：次数加 1，再次运行等待脚本。如果窗格里看不到【提审】通知，且对方不是 `blocked`，补发一次；看到了就不要重发。对方停在权限确认上时，不替它批准。
+  - **连续 3 次超时都没有进展，或 Reviewer 窗格已不存在：按第 6 节上报**，不再等待。
 - **不要用结束回合的方式等待**：在 `/goal` 下，结束回合会被立即续跑，变成空转。等待期间不得开始下一张工单，不得自行判断是否通过。
 - 收到 Herdr 的【裁决】通知只是提示，以验收报告文件为准。
-- **ACCEPTED**：提交验收报告、证据快照与工单状态变更（改为 `completed`），回到第 4 节第 1 步。
-- **CHANGES_REQUIRED**：只修复列出的必须修改项，以 Round N+1 重新提审。
+- **ACCEPTED**：运行 `python3 scripts/close-ticket.py <spec-slug> <NN> --no-reviewer-commit --close`。
+  - 返回 0：脚本已把工单改为 `completed`，并把本工单各轮尚未入库的提审、验收和证据一起提交。回到第 4 节第 1 步。
+  - 返回 1：按原因补齐自己遗漏的事项后再运行；如果是复验之后又改了代码、Spec 等文件，或裁决、证据有问题，就上报。不得为了通过而修改验收报告、证据或工单。
+  - **远程 tracker**：把 `--close` 换成 `--remote-tracker`，脚本只检查。返回 0 后，自己提交本工单各轮的提审、验收和证据，再在远程系统中关单。
+- **CHANGES_REQUIRED**：只修复列出的必须修改项及其直接影响，重跑全部测试，以 Round N+1 重新提审。
+- **SPEC_DEFECT**：直接上报，不自行修改，不计入退回轮次。工单保持 `in_progress`。
+- **上报后恢复**：Principal 裁定或修订 Spec 后，以 Round N+1 重新提审。实现无需改动时，提审 commit 填当时的 HEAD，不填旧 commit，否则会因其后的 Spec 修订而无法关单。因等不到裁决而上报的，不增加轮次，恢复后先看验收报告是否已出现，没有就继续等。
 - **goal 完成条件**：当前 Spec 下所有工单均为 `completed` 或 `superseded`，或已上报 Principal。
 
 ## 6. 上报 Principal
 遇到以下任一情况，Coder 停止推进，在最后一条消息里以【上报】开头写明原因与相关文件路径，然后结束：
 - 同一工单连续 3 轮为 CHANGES_REQUIRED（Principal 仲裁后从下一轮重新计数）；
+- 裁决为 SPEC_DEFECT；
+- 等待裁决时连续 3 次超时且没有进展，或 Reviewer 窗格已不存在（写明窗格号、状态和最后的输出）；
+- 关单脚本拒绝，且原因不是自己能补齐的遗漏；
 - Coder 认为 Reviewer 的某个必须修改项不成立；
 - Coder 或 Reviewer 发现 Spec 或工单本身有缺陷（验收标准矛盾、按工单无法实现等）。
 
@@ -51,12 +63,14 @@ Spec 缺陷由 Principal 回到规划阶段修订：只针对缺陷修订 Spec�
 
 ## 7. Reviewer：验收规则
 - 主检查清单：工单的**验收标准** + Spec 相关条目。数据防线只在数据工单中强制检查。复核 Coder 声明的工单类型，判定有误时列为必须修改项。
-- **在独立沙箱中复验提审报告写明的 commit**：`git worktree add --detach /tmp/sandbox-review-<spec-slug>-<NN>-r<N> <commit>`，在其中重新运行测试与关键计算，不轻信提审报告中的日志；未纳入 git 的文件按报告列出的路径只读引用，并核对 SHA-256。复验结束后执行 `git worktree remove`。
+- **在独立沙箱中复验提审报告写明的 commit**：`git worktree add --detach /tmp/sandbox-review-<spec-slug>-<NN>-r<N> <commit>`，**每一轮都在其中重新运行全部测试与关键计算**，不轻信提审报告中的日志；未纳入 git 的文件按报告列出的路径只读引用，并核对 SHA-256。复验结束后执行 `git worktree remove`。
+- **返修轮**：除重跑全部测试外，人工复核以前轮必须修改项及其影响范围为主；新发现的回归也属于必须修改项。
+- **问题出在 Spec 或工单本身**、Coder 无法靠修改实现来满足时，裁决为 SPEC_DEFECT，写明缺陷所在和需要 Principal 决定的问题；不要用 CHANGES_REQUIRED 代替。
 - 区分必须修改项与可选建议；必须修改项须写明实际问题、后果和最低必要修改。不以风格偏好阻碍验收，不要求推倒重来。
-- **落盘顺序**：先写 `docs/reviews/<spec-slug>/<NN>-evidence-round<N>.json`；再按 `docs/reviews/acceptance-template.md` 把验收报告写到 `<NN>-acceptance-round<N>.md.tmp`，最后 `mv` 为 `<NN>-acceptance-round<N>.md`。Coder 一看到正式文件名就会读取，所以它必须是最后出现、且内容完整的那个文件。然后用 Herdr 通知 Coder。
+- **落盘顺序**：先写 `docs/reviews/<spec-slug>/<NN>-evidence-round<N>.json`；再按 `docs/reviews/acceptance-template.md` 把验收报告写到 `<NN>-acceptance-round<N>.md.tmp`，裁决只写三个值之一，“复验 commit”和“裁决”两行保持模板格式，关单脚本会读取；最后 `mv` 为 `<NN>-acceptance-round<N>.md`。Coder 一看到正式文件名就会读取，所以它必须是最后出现、且内容完整的那个文件。然后用 Herdr 通知 Coder。
 - Reviewer 不修改代码，不提交（commit），不改工单状态。
 
 ## 8. Herdr 通信
 - 每次通知前用 `herdr pane list` 动态确认对方 pane，不凭旧编号猜测。
 - Coder → Reviewer：`herdr agent prompt <PANE_REVIEWER> "【提审】<spec-slug>/<NN> <工单标题> Round <N>，类型：<代码/数据/写作>，commit：<hash>，报告：docs/reviews/<spec-slug>/<NN>-submission-round<N>.md"`
-- Reviewer → Coder：`herdr agent prompt <PANE_CODER> "【裁决】<spec-slug>/<NN> Round <N>：<ACCEPTED/CHANGES_REQUIRED>，报告：docs/reviews/<spec-slug>/<NN>-acceptance-round<N>.md"`
+- Reviewer → Coder：`herdr agent prompt <PANE_CODER> "【裁决】<spec-slug>/<NN> Round <N>：<ACCEPTED/CHANGES_REQUIRED/SPEC_DEFECT>，报告：docs/reviews/<spec-slug>/<NN>-acceptance-round<N>.md"`

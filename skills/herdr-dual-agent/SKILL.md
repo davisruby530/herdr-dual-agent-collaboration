@@ -5,11 +5,11 @@ description: 在项目中建立并启动 Herdr 双智能体协作（Coder 逐单
 
 # Herdr 双智能体协作（Coder–Reviewer）
 
-规划阶段由 Principal（用户）与一个 agent 完成；执行阶段由 Coder 逐单实现并提交，Reviewer 按 commit 独立复验，只有书面 ACCEPTED 能关单。规则全文以项目根目录的 `AGENTS.md` 为准：装好之后读它并照做，本技能只管安装与启动。
+规划阶段由 Principal（用户）与一个 agent 完成；执行阶段由 Coder 逐单实现并提交，Reviewer 按 commit 独立复验，只有书面 ACCEPTED 能关单，并由 `scripts/close-ticket.py` 核对。规则全文以项目根目录的 `AGENTS.md` 为准：装好之后读它并照做，本技能只管安装与启动。
 
 ## 先判断处在哪一步
 
-- 项目 `AGENTS.md` 里已有“执行阶段的两大铁律”：跳到“启动执行阶段”，或按你的角色读 `AGENTS.md` 第 4–5 节（Coder）、第 7 节（Reviewer）。
+- 项目 `AGENTS.md` 里已有“执行阶段的两大铁律”：先看有没有 `scripts/close-ticket.py`，没有就是旧版骨架，照项目现有规则执行，不自行升级，并告诉用户。然后跳到“启动执行阶段”，或按你的角色读 `AGENTS.md` 第 4–5 节（Coder）、第 7 节（Reviewer）。
 - 否则从“安装”开始。
 
 ## 安装
@@ -35,7 +35,7 @@ description: 在项目中建立并启动 Herdr 双智能体协作（Coder 逐单
 
 - 每次通知前重新查窗格号。
 - 被 `.gitignore` 排除的复验材料（数据、DOCX、PDF、私有语料）在提审报告里列路径与 SHA-256。
-- 对方长时间无动静时先读它的窗格，常见原因是停在权限确认上。
+- 对方长时间无动静时先用 `herdr agent get`、`herdr agent read` 看它的状态，常见原因是停在权限确认上；不替它批准。Coder 连续 3 次等待超时且没有进展就上报。
 - 需要用户本人完成的事项（裁定、盲判、手改稿）在工单里写明由谁做，Coder 不得代填，缺材料时按【上报】停下。
 
 ## 参考

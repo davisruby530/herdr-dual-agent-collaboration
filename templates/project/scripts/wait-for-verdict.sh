@@ -2,7 +2,7 @@
 # 阻塞等待 Reviewer 的验收报告出现。Coder 在提审后调用。
 #
 # 用法：scripts/wait-for-verdict.sh <验收报告路径> [最长等待秒数，默认 540]
-# 退出码：0 = 报告已出现；2 = 超时，报告尚未出现（再调用一次继续等）；64 = 用法错误
+# 退出码：0 = 报告已出现；2 = 超时，报告尚未出现（先查看 Reviewer 状态，再决定继续等还是上报，见 AGENTS.md 第 5 节）；64 = 用法错误
 #
 # 为什么需要它：/goal 在每轮结束后检查目标是否达成，未达成就让 agent 继续。
 # 如果 Coder 用"结束回合"来等待，会被立即叫醒、反复空转。在一次工具调用内阻塞，
@@ -30,7 +30,7 @@ esac
 
 while [ ! -s "$report" ]; do
   if [ "$waited" -ge "$limit" ]; then
-    echo "TIMEOUT: 等待 ${waited}s 后 $report 仍未出现。再次调用本脚本继续等待。"
+    echo "TIMEOUT: 等待 ${waited}s 后 $report 仍未出现。先查看 Reviewer 状态再继续等；连续 3 次超时且没有进展就上报 Principal（见 AGENTS.md 第 5 节）。"
     exit 2
   fi
   sleep "$interval"

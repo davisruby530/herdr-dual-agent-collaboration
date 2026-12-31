@@ -1,4 +1,4 @@
-"""工具箱回归测试。运行：python3 -m unittest discover -s tools/tests"""
+"""工具箱回归测试。并行运行：tools/tests/run.sh；串行：python3 -m unittest discover -s tools/tests"""
 
 import json
 import subprocess
