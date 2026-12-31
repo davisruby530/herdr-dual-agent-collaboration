@@ -89,5 +89,6 @@ python3 tools/audit_multiset_integrity.py \
 工具箱与骨架里的 `scripts/wait-for-verdict.sh` 都有回归测试，只依赖 Python 标准库：
 
 ```bash
-python3 -m unittest discover -s tools/tests
+tools/tests/run.sh                              # 并行
+python3 -m unittest discover -s tools/tests    # 串行
 ```
