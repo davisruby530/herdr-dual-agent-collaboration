@@ -13,7 +13,7 @@ REPO = Path(__file__).resolve().parents[2]
 
 
 class CloseWithoutReviewerCommitTest(CloseTicketCase):
-    def round(self, n, verdict):
+    def finish_round(self, n, verdict):
         """只提交代码；提审、验收和证据都只落盘。"""
         self.write("app.py", f"x = 'round{n}'\n")
         self.git("commit", "-q", "-m", f"impl{n}", "--", "app.py")
@@ -22,8 +22,8 @@ class CloseWithoutReviewerCommitTest(CloseTicketCase):
         self.acceptance(sha, n, verdict)
 
     def test_close_commits_reports_of_every_round(self):
-        self.round(1, "CHANGES_REQUIRED")
-        self.round(2, "ACCEPTED")
+        self.finish_round(1, "CHANGES_REQUIRED")
+        self.finish_round(2, "ACCEPTED")
         r = self.run_script("--no-reviewer-commit", "--close")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.git("status", "--porcelain"), "")
@@ -31,11 +31,21 @@ class CloseWithoutReviewerCommitTest(CloseTicketCase):
         self.assertIn("**Status:** completed", (self.dir / TICKET).read_text(encoding="utf-8"))
 
     def test_spec_defect_does_not_close(self):
-        self.round(1, "SPEC_DEFECT")
+        self.finish_round(1, "SPEC_DEFECT")
         self.assert_rejected("SPEC_DEFECT", "--no-reviewer-commit")
 
+    def test_spec_must_be_committed_before_submission(self):
+        spec = ".scratch/demo/spec.md"
+        self.write(spec, "修订\n")
+        self.finish_round(1, "ACCEPTED")
+        self.assert_rejected("spec.md", "--no-reviewer-commit")
+        self.git("add", spec)
+        self.git("commit", "-q", "-m", "spec")
+        self.finish_round(2, "ACCEPTED")
+        self.assertEqual(self.run_script("--no-reviewer-commit", "--close").returncode, 0)
+
     def test_code_changed_after_review(self):
-        self.round(1, "ACCEPTED")
+        self.finish_round(1, "ACCEPTED")
         self.write("app.py", "x = 'later'\n")
         self.assert_rejected("app.py", "--no-reviewer-commit")
 

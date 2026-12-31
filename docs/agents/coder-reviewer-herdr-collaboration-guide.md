@@ -54,7 +54,7 @@ flowchart LR
 1. **`/grill-with-docs`**：Principal 与 agent 逐轮澄清需求，同时沉淀 `GLOSSARY.md` 与 ADR。此时**不需要任何已有 Spec**。
 2. **`/to-spec`**：把对话综合成 Spec，发布到项目 tracker。
 3. **`/to-tickets`**：把 Spec 拆成垂直切片工单，每张都写明前置工单和验收标准。Principal 审核粒度与依赖关系。
-4. **交接点**：Principal 批准拆分方案、工单发布后，规划阶段结束。
+4. **交接点**：Principal 批准拆分方案、工单发布后，规划阶段结束。使用本地 tracker 时，先提交 Spec 和工单再开工；`Blocked by` 只写编号，不附标题。
 
 规划阶段不建工单、不提审、不经过 Reviewer。
 
@@ -111,12 +111,12 @@ scripts/wait-for-verdict.sh docs/reviews/<spec-slug>/<NN>-acceptance-round<N>.md
 ```
 
 - 退出码 0：验收报告已出现；
-- 退出码 2：约 9 分钟内尚未出结果。先用 `herdr agent get` 和 `herdr agent read` 查看 Reviewer 状态，再继续等；连续 3 次超时都没有进展，或 Reviewer 窗格已不存在，就上报。判断进展的办法见 `AGENTS.md` 第 5 节。
+- 退出码 2：约 9 分钟内尚未出结果。先用 `herdr agent get` 和 `herdr agent read` 查看 Reviewer 状态，再继续等；连续 3 次没有进展，或 Reviewer 窗格已不存在，就上报。判断进展的办法见 `AGENTS.md` 第 5 节。
 
 为避免读到写了一半的报告，Reviewer 先写 evidence，再把验收报告写到 `.tmp` 文件，最后 `mv` 成正式文件名。Herdr 的【裁决】通知只是提示，以文件为准。
 
 ### 3. 处理裁决
-- **ACCEPTED**：运行 `python3 scripts/close-ticket.py <spec-slug> <NN> --no-reviewer-commit --close`。脚本核对前置工单、三份记录、裁决、commit，以及复验后有没有其他改动；通过后改为 `completed`，并把各轮提审、验收和证据一起提交。远程 tracker 只检查，提交和关单由 Coder 完成。该脚本防止疏漏，不能防止蓄意伪造；
+- **ACCEPTED**：运行 `python3 scripts/close-ticket.py <spec-slug> <NN> --no-reviewer-commit --close`。脚本核对前置工单、三份记录、裁决、commit，以及复验后有没有其他改动；通过后改为 `completed`，并把各轮提审、验收和证据一起提交。远程 tracker 把 `--close` 换成 `--remote-tracker`，脚本只检查，提交和关单由 Coder 完成。该脚本防止疏漏，不能防止蓄意伪造；
 - **CHANGES_REQUIRED**：只修必须修改项及其直接影响，重跑全部测试，以 Round N+1 重新提审；
 - **SPEC_DEFECT**：问题出在 Spec 或工单本身，直接上报，不计入退回轮次；
 - **goal 完成条件**：当前 Spec 下全部工单为 `completed` 或 `superseded`，或已上报。goal 的完成条件里必须包含"或已上报"，否则上报后 Stop hook 仍会让 Coder 继续工作。
@@ -127,9 +127,12 @@ scripts/wait-for-verdict.sh docs/reviews/<spec-slug>/<NN>-acceptance-round<N>.md
 - Coder 不认可某个必须修改项；
 - 裁决为 SPEC_DEFECT，或 Coder 发现 Spec、工单本身有缺陷；
 - 等待裁决时连续 3 次超时且没有进展，或 Reviewer 窗格已不存在；
-- 关单脚本拒绝，且原因不是自己能补齐的遗漏。
+- 关单脚本拒绝，且原因不是自己能补齐的遗漏；
+- 还有工单未完成，但没有可开工的工单。
 
-Spec 缺陷的处理回路：Principal 回到规划阶段，只针对缺陷修订 Spec → `/to-tickets` 重新生成受影响且未 `completed` 的工单 → 被替换的旧工单标为 `superseded` → 重新发出 `/goal`。已 `completed` 的工单默认不重开。
+Principal 处理后如何恢复（是否增加轮次、提审哪个 commit），见 `AGENTS.md` 第 5 节“上报后恢复”。
+
+Spec 缺陷的处理回路：Principal 回到规划阶段，只针对缺陷修订 Spec → `/to-tickets` 重新生成受影响且未 `completed` 的工单 → 被替换的旧工单标为 `superseded`，后续工单的前置编号随之更新 → 全部提交 → 重新发出 `/goal`。已 `completed` 的工单默认不重开。
 
 **重新生成工单时，要明确告诉 `/to-tickets`"从现有最大编号加 1 开始编号，不得删除或改写已有工单文件"。** `/to-tickets` 默认从 `01` 编号，不加这句话会覆盖旧工单文件，评审记录也会撞名。
 

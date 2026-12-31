@@ -15,5 +15,5 @@
 ## 状态
 - `ready-for-agent`：已发布、未开工（`/to-tickets` 的初始状态）
 - `in_progress`：执行中、提审中或返修中
-- `completed`：Reviewer 已出具 ACCEPTED
+- `completed`：Reviewer 已出具 ACCEPTED，且关单脚本核对通过
 - `superseded`：因规划阶段修订 Spec 而被新工单替代

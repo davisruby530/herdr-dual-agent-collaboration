@@ -34,11 +34,11 @@ _Avoid_: 工单分类、任务类别
 _Avoid_: 已废弃、作废
 
 **前置工单 (Blocker)**:
-某工单开工前必须已 ACCEPTED 的其他工单。
+某工单开工前必须已 `completed` 的其他工单。
 _Avoid_: 依赖、前序工单
 
 **可开工集 (Frontier)**:
-所有前置工单均已 ACCEPTED、自身尚未开工的工单集合。
+所有前置工单均已 `completed`、自身尚未开工的工单集合。
 
 ## 验收
 
@@ -55,7 +55,7 @@ Coder 暂停 goal 并请求 Principal 裁决的动作；触发于同一工单连
 _Avoid_: 求助、人工介入
 
 **ACCEPTED**:
-Reviewer 对某工单某一轮提审出具的书面通过结论；是工单进入 `completed` 的唯一条件。
+Reviewer 对某工单某一轮提审出具的书面通过结论；是工单进入 `completed` 的前提，此外还须关单脚本核对通过。
 _Avoid_: 通过、自测通过、review 通过
 
 **CHANGES_REQUIRED**:

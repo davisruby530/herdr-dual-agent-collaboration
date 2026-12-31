@@ -86,7 +86,7 @@ python3 tools/audit_multiset_integrity.py \
 
 ## 🧪 回归测试
 
-工具箱与骨架里的 `scripts/wait-for-verdict.sh` 都有回归测试，只依赖 Python 标准库：
+工具箱、骨架里的等待脚本和关单脚本，以及技能安装脚本都有回归测试，只依赖 Python 标准库：
 
 ```bash
 tools/tests/run.sh                              # 并行

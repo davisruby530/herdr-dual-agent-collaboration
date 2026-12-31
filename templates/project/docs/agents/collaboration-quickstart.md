@@ -31,7 +31,7 @@
 2. `/to-spec`：把讨论结果整理成 Spec，发布到 tracker。
 3. `/to-tickets`：审核拆分方案，检查粒度和前置工单是否正确，满意后批准。
 
-批准就是**交接点**。建议随后在 Coder 窗格 `/clear`，让执行阶段从干净的上下文开始，因为 Spec 和工单都已经落盘。
+批准就是**交接点**。使用本地 tracker 时，先把 Spec 和工单提交到 git，否则工单通过后关不了单。建议随后在 Coder 窗格 `/clear`，让执行阶段从干净的上下文开始，因为 Spec 和工单都已经落盘。
 
 > **写论文时**：grill 的内容是目标期刊、论文现状和本轮修改重点；`/to-tickets` 时让它以框架仓库里 `templates/academic_paper_workflow.md` 的【1】–【7】为骨架拆分，【0】写进 Spec 作为通用写作规范。
 
@@ -42,16 +42,16 @@
 /goal 你是本项目的 Coder。按 AGENTS.md 执行阶段规则，推进 Spec <链接> 下的全部工单，直至全部 completed 或需要上报。
 ```
 
-之后 Coder 会自动循环：实现工单 → 自检 → commit → 提审，然后用 `scripts/wait-for-verdict.sh` 阻塞等待 Reviewer 裁决，通过后由 `scripts/close-ticket.py` 核对并关单，再进入下一张，退回则修复后重新提审。评审记录在 `docs/reviews/<spec-slug>/`。
+之后 Coder 会自动循环：实现工单 → 自检 → commit → 提审，然后用 `scripts/wait-for-verdict.sh` 阻塞等待 Reviewer 裁决，裁决为 ACCEPTED 后由 `scripts/close-ticket.py` 核对并关单，再进入下一张，退回则修复后重新提审。评审记录在 `docs/reviews/<spec-slug>/`。
 
 ### 4. 你只需要处理上报
 Coder 遇到以下情况会停下，并以【上报】开头说明原因：
 
 | 上报原因 | 你要做的 |
 | :--- | :--- |
-| 同一工单连续 3 轮为 CHANGES_REQUIRED | 读最新的 submission 和 acceptance，裁定由谁让步，然后重新发 `/goal` 让 Coder 继续（轮次从下一轮重新计数） |
+| 同一工单连续 3 轮为 CHANGES_REQUIRED | 读最新的 submission 和 acceptance，裁定由谁让步，然后重新发 `/goal` 并写明裁定，Coder 会把它写进下一轮提审报告， 让 Coder 继续（轮次从下一轮重新计数） |
 | Coder 不认可某个必须修改项 | 在 Coder 与 Reviewer 之间仲裁，把结论告诉双方，再重新发 `/goal` |
-| Reviewer 裁决为 SPEC_DEFECT，或 Coder 发现 Spec、工单有缺陷 | 回到规划阶段：`/grill-with-docs` 只针对缺陷修订 Spec，`/to-tickets` 重新生成受影响且未完成的工单，旧工单标为 `superseded`，再重新发 `/goal`。**调用 `/to-tickets` 时务必说明："从现有最大编号加 1 开始编号，不要删除或改写已有工单文件"**，否则它会从 01 开始，覆盖旧工单。 |
+| Reviewer 裁决为 SPEC_DEFECT，或 Coder 发现 Spec、工单有缺陷 | 回到规划阶段：`/grill-with-docs` 只针对缺陷修订 Spec，`/to-tickets` 重新生成受影响且未完成的工单，旧工单标为 `superseded`，把后续工单 `Blocked by` 中的旧编号改成新编号，全部提交后再重新发 `/goal`。**调用 `/to-tickets` 时务必说明："从现有最大编号加 1 开始编号，不要删除或改写已有工单文件"**，否则它会从 01 开始，覆盖旧工单。 |
 | 等不到裁决 | 到 Reviewer 窗格查看：停在权限确认上就处理它；会话已断就新开并重发启动语。然后重新发 `/goal`，Coder 会接着等同一轮的裁决 |
 | 关单脚本拒绝 | 按所给原因查看是谁在复验后又改了文件，决定还原改动还是重新提审，再重新发 `/goal` |
 

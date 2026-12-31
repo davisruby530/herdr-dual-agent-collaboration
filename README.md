@@ -47,7 +47,7 @@ skills/install.sh --force  # 仓库更新后重装
 | ├ [`CLAUDE.md`](./templates/project/CLAUDE.md) | 让 Claude Code 加载 `AGENTS.md` |
 | ├ [`docs/reviews/submission-template.md`](./templates/project/docs/reviews/submission-template.md) | Coder 提审报告模板 |
 | ├ [`scripts/wait-for-verdict.sh`](./templates/project/scripts/wait-for-verdict.sh) | Coder 提审后阻塞等待裁决，避免 `/goal` 续跑空转 |
-| ├ [`scripts/close-ticket.py`](./templates/project/scripts/close-ticket.py) | 裁决通过后核对并关单，补交各轮评审记录（从 orca-dual-agent 移植） |
+| ├ [`scripts/close-ticket.py`](./templates/project/scripts/close-ticket.py) | 裁决为 ACCEPTED 后核对并关单，补交各轮评审记录（从 orca-dual-agent 移植） |
 | ├ [`tools/`](./templates/project/tools/) | 数据防线工具：多重集守恒审计、字符切片断言 |
 | ├ [`docs/agents/collaboration-quickstart.md`](./templates/project/docs/agents/collaboration-quickstart.md) | 给人看的操作说明：每一步做什么、如何处理上报 |
 | └ [`docs/reviews/acceptance-template.md`](./templates/project/docs/reviews/acceptance-template.md) | Reviewer 验收报告模板 |
