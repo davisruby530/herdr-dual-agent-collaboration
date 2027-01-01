@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """核对一张工单能否关闭；加 --close 时在通过后改为 completed 并提交。
 
-用法（在 Spec 分支的工作区内运行）：
+用法（在实现工单的分支上、项目工作区内运行）：
     python3 scripts/close-ticket.py <spec-slug> <NN> [--close]
 
     --close               检查通过后更新工单状态，连同本工单的评审记录一起提交
-    --no-reviewer-commit  Reviewer 不自行提交裁决的项目使用（如 Herdr 版），跳过 Reviewer 提交范围检查
+    --no-reviewer-commit  Reviewer 不自行提交裁决的项目使用，跳过 Reviewer 提交范围检查
     --remote-tracker      工单不在本地 Markdown 中：跳过工单文件检查，不能与 --close 同用
 
 退出码：0 = 可以关单（或已关单）；1 = 拒绝，原因见 stderr，且未改动任何内容；64 = 用法错误
 
 本脚本用来防止疏漏，不能防止蓄意伪造：各 agent 使用同一系统用户，git 记录不足以证明身份。
-被 .gitignore 排除的文件不在检查范围内，由提审报告中的 SHA-256 负责。
+除本工单的评审记录外，被 .gitignore 排除的文件不在检查范围内，由提审报告中的 SHA-256 负责。
 """
 
 import argparse
@@ -25,7 +25,9 @@ from pathlib import Path
 
 VERDICTS = ("ACCEPTED", "CHANGES_REQUIRED", "SPEC_DEFECT")
 STATUS = re.compile(r"^((?:\*\*Status:\*\*|Status:)[ \t]*`?)([A-Za-z_-]+)(`?[ \t]*\r?)$", re.M)
-BLOCKED = re.compile(r"^(?:\*\*Blocked by:\*\*|Blocked by:)[ \t]*((?:.*\S.*(?:\n|\Z))+)", re.M)
+# 到空行或下一个字段为止
+BLOCKED = re.compile(r"^(?:\*\*Blocked by:\*\*|Blocked by:)[ \t]*(.*\S.*(?:\n|\Z)(?:(?!\*\*[^*\n]+:\*\*|Status:).*\S.*(?:\n|\Z))*)", re.M)
+CHECKBOX = re.compile(r"^(\s*[-*+] \[)[xX](\])", re.M)
 
 
 class Rejected(Exception):
@@ -70,7 +72,7 @@ class Closer:
         if not path.is_file():
             raise Rejected(f"缺少{label}：{rel}")
         try:
-            return path.read_bytes().decode("utf-8")
+            return path.read_bytes().decode("utf-8-sig")
         except UnicodeDecodeError:
             raise Rejected(f"{label}不是 UTF-8 文本：{rel}")
 
@@ -166,12 +168,46 @@ class Closer:
             self.git("merge-base", "--is-ancestor", self.commit, "HEAD")
         except Rejected:
             raise Rejected(f"复验 commit 不在当前分支上：{self.commit[:12]}")
+        self.check_ticket_text()
+        self.check_deleted_reports()
         changed = set(paths(self.git("diff", "--name-only", "--no-renames", "--ignore-submodules=none", "-z", self.commit, "HEAD")))
         changed |= self.uncommitted()
         outside = sorted(p for p in changed if not self.allowed(p))
         if outside:
             more = f" 等 {len(outside)} 个" if len(outside) > 10 else ""
             raise Rejected("复验之后还有其他改动：" + "、".join(outside[:10]) + more)
+
+    def check_ticket_text(self):
+        """除状态行和勾选框外，工单内容须与复验时一致。"""
+        if self.opts.remote_tracker:
+            return
+        try:
+            reviewed = self.git("show", f"{self.commit}:{self.ticket}")
+        except Rejected:
+            raise Rejected(f"复验 commit 中没有工单文件：{self.ticket}")
+
+        def normal(text):
+            text = text.replace("\r\n", "\n").removeprefix("\ufeff")
+            return CHECKBOX.sub(r"\1 \2", STATUS.sub(r"\1-\3", text))
+
+        if normal(reviewed) != normal(self.read(self.ticket, "工单文件")):
+            raise Rejected(f"复验之后工单内容有改动（状态行和勾选框除外）：{self.ticket}")
+
+    def check_deleted_reports(self):
+        """复验之后入库过的评审记录不能再删除，否则最新一轮会被认错。"""
+        records = f":(top,glob){self.reviews}{self.opts.number}-*"
+        gone = set(paths(self.git("log", "--full-history", "-m", "--diff-filter=D", "--no-renames", "--format=", "--name-only", "-z",
+                                  f"{self.commit}..HEAD", "--", records)))
+        gone |= set(paths(self.git("diff", "--name-only", "--diff-filter=D", "--no-renames", "-z", "HEAD", "--", records)))
+        gone = sorted(p for p in gone if not (self.root / p).exists())
+        if gone:
+            raise Rejected("本工单的评审记录被删除，请先恢复：" + "、".join(gone))
+
+    def check_ignored_reports(self):
+        records = f":(top,glob){self.reviews}{self.opts.number}-*"
+        ignored = paths(self.git("ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--", records))
+        if ignored:
+            raise Rejected("评审记录被 .gitignore 排除，不会入库；请改 .gitignore，或用 git add -f 加入：" + "、".join(ignored))
 
     def uncommitted(self):
         out = paths(self.git("status", "--porcelain=v1", "--no-renames", "--untracked-files=all", "--ignore-submodules=none", "-z"))
@@ -200,6 +236,7 @@ class Closer:
             self.check_ticket()
             self.check_blockers()
         self.check_reports()
+        self.check_ignored_reports()
         self.check_changes()
         if not self.opts.no_reviewer_commit:
             self.check_reviewer_commit()
@@ -216,7 +253,7 @@ class Closer:
                 path.write_bytes(text.encode("utf-8"))
                 prefix = f"{self.reviews}{self.opts.number}-"
                 files = [self.ticket, *sorted(p for p in self.uncommitted() if p.startswith(prefix))]
-                self.git("add", "-A", "--", *files)
+                self.git("add", "-A", "-f", "--", *files)  # 工单目录可能在 .gitignore 中
                 self.git("commit", "-q", "-m", f"Close ticket {self.opts.slug}/{self.opts.number}: ACCEPTED in round {self.round}", "--", *files)
             except BaseException:
                 path.write_bytes(original)
@@ -231,6 +268,8 @@ class Parser(argparse.ArgumentParser):
 
 
 def main():
+    for stream in (sys.stdout, sys.stderr):  # 终端不支持中文时照样给出正确的返回码
+        stream.reconfigure(errors="backslashreplace")
     p = Parser(description="核对一张工单能否关闭")
     p.add_argument("slug", help="Spec 目录名")
     p.add_argument("number", help="工单编号，如 02")

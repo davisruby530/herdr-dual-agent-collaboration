@@ -33,6 +33,8 @@ while [ ! -s "$report" ]; do
     echo "TIMEOUT: 等待 ${waited}s 后 $report 仍未出现。先查看 Reviewer 状态再继续等；连续 3 次超时且没有进展就上报 Principal（见 AGENTS.md 第 5 节）。"
     exit 2
   fi
+  left=$((limit - waited))
+  [ "$left" -lt "$interval" ] && interval=$left
   sleep "$interval"
   waited=$((waited + interval))
 done

@@ -11,7 +11,7 @@ repo="$(cd "$(dirname "$0")/.." && pwd)"
 dest="$HOME/.agents/skills/herdr-dual-agent"
 
 if [ -e "$dest" ]; then
-  [ "${1:-}" = "--force" ] || { echo "已存在: $dest（加 --force 替换）" >&2; exit 1; }
+  [ "${1:-}" = "--force" ] || { echo "已存在: ${dest}（加 --force 替换）" >&2; exit 1; }
   rm -rf "$dest"
 fi
 mkdir -p "$dest/assets/project" "$dest/references"
@@ -37,14 +37,17 @@ sed -e 's#^框架来源与完整指南：.*$#框架来源与完整指南：`herd
     -e 's#框架仓库里 `templates/academic_paper_workflow.md`#`herdr-dual-agent` 技能里 `references/academic_paper_workflow.md`#' \
     "$quickstart" > "$quickstart.tmp" && mv "$quickstart.tmp" "$quickstart"
 
+linked=0
 for dir in "$HOME/.claude/skills" "$HOME/.codex/skills" "$HOME/.gemini/config/skills" "$HOME/.pi/agent/skills"; do
   [ -d "$dir" ] || continue
   link="$dir/herdr-dual-agent"
   if [ -L "$link" ] || [ ! -e "$link" ]; then
     ln -sfn "$dest" "$link"
+    linked=1
     echo "已链接: $link"
   else
     echo "跳过（同名目录已存在）: $link" >&2
   fi
 done
 echo "已安装: $dest"
+[ "$linked" = 1 ] || echo "没有找到任何 agent 的技能目录，未建链接；请自行把它链接到所用 agent 的技能目录。" >&2

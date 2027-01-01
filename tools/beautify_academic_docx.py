@@ -39,12 +39,14 @@ except ImportError:
     sys.exit(1)
 
 
-def set_run_font(run, font_name="SimSun", ascii_font="Times New Roman", size_pt=11.5, bold=False, italic=False, color=None):
-    """底层 XML 强制注入中西文字体分离"""
+def set_run_font(run, font_name="SimSun", ascii_font="Times New Roman", size_pt=11.5, bold=None, italic=None, color=None):
+    """底层 XML 强制注入中西文字体分离；bold、italic 为 None 时保留原样"""
     run.font.name = ascii_font
     run.font.size = Pt(size_pt)
-    run.bold = bold
-    run.italic = italic
+    if bold is not None:
+        run.bold = bold
+    if italic is not None:
+        run.italic = italic
     if color:
         run.font.color.rgb = color
 
@@ -157,7 +159,7 @@ def format_academic_docx(input_file: Path, output_file: Path) -> int:
                             font_name="SimSun",
                             ascii_font="Times New Roman",
                             size_pt=10.0 if not is_header else 10.5,
-                            bold=is_header
+                            bold=True if is_header else None
                         )
 
     # 3. 正文段落与标题格式优化
@@ -171,7 +173,7 @@ def format_academic_docx(input_file: Path, output_file: Path) -> int:
         is_heading = p.style.name.startswith("Heading") or (text.startswith("第") and "章" in text) or text.startswith("一、") or text.startswith("二、") or text.startswith("三、") or text.startswith("四、") or text.startswith("五、")
 
         if is_heading:
-            p.paragraph_format.first_line_indent = Inches(0)
+            p.paragraph_format.first_line_indent = Pt(0)
             p.paragraph_format.space_before = Pt(8)
             p.paragraph_format.space_after = Pt(4)
             for r in p.runs:

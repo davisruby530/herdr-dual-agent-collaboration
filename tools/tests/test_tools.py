@@ -1,9 +1,11 @@
 """工具箱回归测试。并行运行：tools/tests/run.sh；串行：python3 -m unittest discover -s tools/tests"""
 
+import importlib.util
 import json
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import zipfile
 from pathlib import Path
@@ -39,8 +41,8 @@ class TmpDirCase(unittest.TestCase):
 class AuditMultisetTest(TmpDirCase):
     SCRIPT = "audit_multiset_integrity.py"
 
-    def audit(self, raw, valid, excluded=None):
-        args = ["--raw", raw, "--valid", valid]
+    def audit(self, raw, valid, excluded=None, *extra):
+        args = ["--raw", raw, "--valid", valid, *extra]
         if excluded:
             args += ["--excluded", excluded]
         return run(self.SCRIPT, *args)
@@ -71,7 +73,7 @@ class AuditMultisetTest(TmpDirCase):
     def test_empty_key_in_json_object_fails(self):
         raw = self.write("raw.json", {"": "record"})
         valid = self.write("valid.json", {"": "record"})
-        r = self.audit(raw, valid)
+        r = self.audit(raw, valid, None, "--dict-keys-as-ids")
         self.assertEqual(r.returncode, 1)
         self.assertIn("缺少", r.stderr)
 
@@ -185,11 +187,50 @@ class AuditMultisetTest(TmpDirCase):
         self.assertIn("包装", r.stderr)
         self.assertNotIn("[SUCCESS]", r.stdout)
 
-    def test_dict_keys_as_ids_still_passes(self):
-        raw = self.write("raw.json", {"a": {"text": "x"}, "b": {"text": "y"}})
-        valid = self.write("valid.json", {"a": {"text": "x"}, "b": {"text": "y"}})
+    def test_dict_keys_as_ids_need_the_flag(self):
+        records = {"a": {"text": "x", "items": ["q"]}, "b": {"text": "y"}}
+        raw = self.write("raw.json", records)
+        valid = self.write("valid.json", records)
         r = self.audit(raw, valid)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("--dict-keys-as-ids", r.stderr)
+        r = self.audit(raw, valid, None, "--dict-keys-as-ids")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        valid = self.write("valid.json", {"a": {"text": "x"}})
+        self.assertEqual(self.audit(raw, valid, None, "--dict-keys-as-ids").returncode, 1)
+
+    def test_lost_records_in_unknown_wrappers_fail(self):
+        for raw, valid in (
+            ({"records": {"a": {}, "b": {}}}, {"records": {"a": {}}}),
+            ({"result": {"records": [{"id": 1}, {"id": 2}]}}, {"result": {"records": [{"id": 1}]}}),
+            ({"items": [{"id": 1}]}, {"items": [{"id": 1}], "failed": [{"id": 2}]}),
+            ({"items": [{"id": 1}]}, {"items": [{"id": 1}], "data": [{"id": 2}]}),
+        ):
+            with self.subTest(valid=valid):
+                r = self.audit(self.write("raw.json", raw), self.write("valid.json", valid))
+                self.assertEqual(r.returncode, 1, r.stdout)
+                self.assertNotIn("[SUCCESS]", r.stdout)
+
+    def test_wrapper_with_plain_metadata_passes(self):
+        raw = self.write("raw.json", {"items": [{"id": 1}], "total": 1, "meta": {"source": "x"}})
+        self.assertEqual(self.audit(raw, raw).returncode, 0)
+
+    def test_repeated_json_keys_fail(self):
+        raw = self.write("raw.json", '{"a": 1, "a": 2}')
+        valid = self.write("valid.json", '{"a": 1}')
+        r = self.audit(raw, valid, None, "--dict-keys-as-ids")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("重复", r.stderr)
+
+    def test_bom_is_not_part_of_the_first_id(self):
+        raw = self.write("raw.txt", "\ufeffa\nb\n")
+        valid = self.write("valid.txt", "a\nb\n")
+        self.assertEqual(self.audit(raw, valid).returncode, 0)
+
+    def test_skipped_comment_lines_are_reported(self):
+        raw = self.write("raw.txt", "#1\n#2\na\n")
+        valid = self.write("valid.txt", "a\n")
+        self.assertIn("2 行", self.audit(raw, valid).stdout)
 
 
 class VerifyGroundingTest(TmpDirCase):
@@ -376,6 +417,11 @@ class BuildZipTest(TmpDirCase):
         with zipfile.ZipFile(out) as zf:
             self.assertEqual(zf.namelist(), ["paper.md"])
 
+    def test_output_same_as_source_is_refused(self):
+        src = self.write("报告.txt", "内容")
+        self.assertEqual(run(self.SCRIPT, src, src).returncode, 1)
+        self.assertEqual(src.read_text(encoding="utf-8"), "内容")
+
     def test_output_inside_source_is_not_packed(self):
         src = self.dir / "pkg"
         self.write("pkg/paper.md", "x")
@@ -404,9 +450,38 @@ class WaitForVerdictTest(TmpDirCase):
         self.write("01-acceptance-round1.md.tmp", "partial")
         self.assertEqual(self.wait(self.dir / "01-acceptance-round1.md", 0).returncode, 2)
 
+    def test_limit_is_not_exceeded(self):
+        start = time.monotonic()
+        self.assertEqual(self.wait(self.dir / "nope.md", 1).returncode, 2)
+        self.assertLess(time.monotonic() - start, 5)
+
     def test_bad_usage_returns_64(self):
         self.assertEqual(self.wait().returncode, 64)
         self.assertEqual(self.wait(self.dir / "x.md", "abc").returncode, 64)
+
+
+@unittest.skipUnless(importlib.util.find_spec("docx"), "需要 python-docx")
+class BeautifyDocxTest(TmpDirCase):
+    def test_headings_and_inline_emphasis(self):
+        import docx
+
+        doc = docx.Document()
+        doc.add_heading("标题", level=1)
+        doc.add_paragraph("一、概况")
+        p = doc.add_paragraph("正文")
+        p.add_run("重点").bold = True
+        p.add_run("斜体").italic = True
+        doc.add_table(rows=2, cols=2).cell(1, 0).paragraphs[0].add_run("粗").bold = True
+        src, out = self.dir / "原稿.docx", self.dir / "成稿.docx"
+        doc.save(str(src))
+        r = run("beautify_academic_docx.py", src, out)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        result = docx.Document(str(out))
+        runs = result.paragraphs[2].runs
+        self.assertEqual([runs[1].bold, runs[2].italic], [True, True])
+        self.assertFalse(runs[0].bold)
+        self.assertTrue(result.paragraphs[0].runs[0].bold)
+        self.assertTrue(result.tables[0].cell(1, 0).paragraphs[0].runs[0].bold)
 
 
 if __name__ == "__main__":

@@ -54,9 +54,9 @@ flowchart LR
 1. **`/grill-with-docs`**：Principal 与 agent 逐轮澄清需求，同时沉淀 `GLOSSARY.md` 与 ADR。此时**不需要任何已有 Spec**。
 2. **`/to-spec`**：把对话综合成 Spec，发布到项目 tracker。
 3. **`/to-tickets`**：把 Spec 拆成垂直切片工单，每张都写明前置工单和验收标准。Principal 审核粒度与依赖关系。
-4. **交接点**：Principal 批准拆分方案、工单发布后，规划阶段结束。使用本地 tracker 时，先提交 Spec 和工单再开工；`Blocked by` 只写编号，不附标题。
+4. **交接点**：Principal 批准拆分方案、工单发布后，规划阶段结束。开工前先提交骨架文件、`docs/agents/` 下的配置，以及本地 tracker 的 Spec 和工单，直到 `git status` 干净；`Blocked by` 只写编号，不附标题。
 
-规划阶段不建工单、不提审、不经过 Reviewer。
+规划阶段不实现工单、不提审、不经过 Reviewer。
 
 > 学术论文修改可以使用预制骨架：[`templates/academic_paper_workflow.md`](../../templates/academic_paper_workflow.md)。grill 目标期刊与修改重点后，`/to-tickets` 以它的【1】–【7】为骨架拆分。
 
@@ -89,10 +89,10 @@ Reviewer 窗格不会从 goal 得知自己的角色，因此每次新开 Reviewe
 你是本项目的 Reviewer。按 AGENTS.md 第 7 节工作，等待 Herdr 的【提审】通知后开始复核；未收到通知时不做任何事。
 ```
 
-单张工单的步骤、等待规则与上报条件都写在 `AGENTS.md` 里，所以 goal 指令保持很短，并在 Claude Code、pi、Codex 之间通用。注意：`/implement`、`/implement-spec` 都设置了 `disable-model-invocation`，goal 模式下 Coder 无法自行调用；`implement-spec` 还会自动关单，违反铁律二，因此执行阶段不使用它们。
+单张工单的步骤、等待规则与上报条件都写在 `AGENTS.md` 里，所以 goal 指令保持很短，并可用于支持 `/goal` 的 agent；不支持的按普通指令发，去掉 `/goal` 即可。注意：`/implement`、`/implement-spec` 都设置了 `disable-model-invocation`，goal 模式下 Coder 无法自行调用；`implement-spec` 还会自动关单，违反铁律二，因此执行阶段不使用它们。
 
 ### 1. 单张工单的循环
-1. 选一张可开工的工单（前置工单全部 `completed`，多张时取编号最小者），状态改为 `in_progress`；
+1. 先接着做已经 `in_progress` 的工单；没有才选一张可开工的工单（前置工单全部 `completed`，多张时取编号最小者），状态改为 `in_progress`；
 2. 判定**工单类型**并执行：
    - **代码**：调用 `tdd`；
    - **数据**：调用 `tdd`，并满足第八节的数据防线；
@@ -116,7 +116,7 @@ scripts/wait-for-verdict.sh docs/reviews/<spec-slug>/<NN>-acceptance-round<N>.md
 为避免读到写了一半的报告，Reviewer 先写 evidence，再把验收报告写到 `.tmp` 文件，最后 `mv` 成正式文件名。Herdr 的【裁决】通知只是提示，以文件为准。
 
 ### 3. 处理裁决
-- **ACCEPTED**：运行 `python3 scripts/close-ticket.py <spec-slug> <NN> --no-reviewer-commit --close`。脚本核对前置工单、三份记录、裁决、commit，以及复验后有没有其他改动；通过后改为 `completed`，并把各轮提审、验收和证据一起提交。远程 tracker 把 `--close` 换成 `--remote-tracker`，脚本只检查，提交和关单由 Coder 完成。该脚本防止疏漏，不能防止蓄意伪造；
+- **ACCEPTED**：运行 `python3 scripts/close-ticket.py <spec-slug> <NN> --no-reviewer-commit --close`。脚本核对前置工单、三份记录、裁决、commit，以及复验后有没有其他改动（包括工单的验收标准）；通过后改为 `completed`，并把各轮提审、验收和证据一起提交。远程 tracker 把 `--close` 换成 `--remote-tracker`，脚本只检查，提交和关单由 Coder 完成。该脚本防止疏漏，不能防止蓄意伪造；
 - **CHANGES_REQUIRED**：只修必须修改项及其直接影响，重跑全部测试，以 Round N+1 重新提审；
 - **SPEC_DEFECT**：问题出在 Spec 或工单本身，直接上报，不计入退回轮次；
 - **goal 完成条件**：当前 Spec 下全部工单为 `completed` 或 `superseded`，或已上报。goal 的完成条件里必须包含"或已上报"，否则上报后 Stop hook 仍会让 Coder 继续工作。
@@ -126,11 +126,11 @@ scripts/wait-for-verdict.sh docs/reviews/<spec-slug>/<NN>-acceptance-round<N>.md
 - 同一工单连续 3 轮为 CHANGES_REQUIRED（Principal 仲裁后从下一轮重新计数）；
 - Coder 不认可某个必须修改项；
 - 裁决为 SPEC_DEFECT，或 Coder 发现 Spec、工单本身有缺陷；
-- 等待裁决时连续 3 次超时且没有进展，或 Reviewer 窗格已不存在；
+- 等待裁决时连续 3 次超时且没有进展、Reviewer 窗格已不存在，或 Reviewer 在等 Principal 确认裁定；
 - 关单脚本拒绝，且原因不是自己能补齐的遗漏；
 - 还有工单未完成，但没有可开工的工单。
 
-Principal 处理后如何恢复（是否增加轮次、提审哪个 commit），见 `AGENTS.md` 第 5 节“上报后恢复”。
+Principal 处理后如何恢复（是否增加轮次、提审哪个 commit），见 `AGENTS.md` 第 5 节“上报后恢复”。Principal 的裁定要亲自告诉 Reviewer，或写进 Spec、工单并提交；Reviewer 不认 Coder 转述的裁定。
 
 Spec 缺陷的处理回路：Principal 回到规划阶段，只针对缺陷修订 Spec → `/to-tickets` 重新生成受影响且未 `completed` 的工单 → 被替换的旧工单标为 `superseded`，后续工单的前置编号随之更新 → 全部提交 → 重新发出 `/goal`。已 `completed` 的工单默认不重开。
 
@@ -248,6 +248,17 @@ $$N = N_{\text{valid}} + N_{\text{excluded}}$$
 - [ ] 1. 复制项目骨架：`cp -rn templates/project/. <项目根目录>/`。这会放入 `AGENTS.md`、`CLAUDE.md`（内容为 `@AGENTS.md`，因为 Claude Code 只读 `CLAUDE.md`）、`docs/reviews/` 下的两份评审模板、等待脚本 `scripts/wait-for-verdict.sh`、关单脚本 `scripts/close-ticket.py`、数据防线工具 `tools/`，以及给人看的操作说明 `docs/agents/collaboration-quickstart.md`，路径与 `AGENTS.md` 的引用一致。项目必须是 git 仓库（Coder 按工单提交，Reviewer 用 worktree 复验）。若项目已有 `AGENTS.md`/`CLAUDE.md`，`-n` 会跳过它们，需要手工合并。
 - [ ] 2. 运行 `/setup-matt-pocock-skills`，配置 tracker（本地 `.scratch` 或 GitHub 等）。由于骨架已放入 `CLAUDE.md`，setup 会把 `## Agent skills` 一节写进 `CLAUDE.md`；pi、Codex 读不到这一节，但 `AGENTS.md` 第 0 节直接指向 `docs/agents/issue-tracker.md`，所以不影响它们。
 - [ ] 3. 启动 Herdr，开两个窗格分别运行 Coder 与 Reviewer，用 `herdr pane list` 确认，并在 Reviewer 窗格发出启动语（见第五节）。
-- [ ] 4. 规划阶段：`/grill-with-docs` → `/to-spec` → `/to-tickets`，批准拆分方案。
+- [ ] 4. 规划阶段：`/grill-with-docs` → `/to-spec` → `/to-tickets`，批准拆分方案，然后提交骨架文件、`docs/agents/` 下的配置、Spec 和工单，直到 `git status` 干净。
 - [ ] 5. 执行阶段：在 Coder 窗格发出 `/goal`，观察第一张工单走完一次完整的提审与验收闭环。
 - [ ] 6. （可选）用 `templates/ticket-index.md` 维护给人看的工单索引，放在 `docs/agents/ticket-index.md`。不要叫 `issue-tracker.md`，那个文件名已被 setup 用于 tracker 配置。
+
+---
+
+## 十、已用旧版的项目如何升级
+
+`AGENTS.md` 里没有提到 `scripts/close-ticket.py` 的，就是旧版规则。旧版可以继续用，不必升级。要升级时：
+
+1. 等手头的工单关单后再做，不在工单进行中更换规则。
+2. 用新骨架替换 `AGENTS.md`、`docs/reviews/` 下的两份模板、`scripts/`、`tools/` 下的两个数据工具，以及 `docs/agents/collaboration-quickstart.md`。**项目自己加的内容要先找出来，再合并回去**。不要只重跑 `cp -rn`：它会跳过已有文件，留下新脚本配旧规则。
+3. 检查未完成的工单：`Blocked by` 只写编号，没有就写 `None`；状态行写成 `**Status:** <状态>`。
+4. 提交全部改动，直到 `git status` 干净；Coder 与 Reviewer 都新开会话，重新读规则。

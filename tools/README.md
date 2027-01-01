@@ -71,7 +71,7 @@ python3 tools/verify_grounding_assertions.py \
 
 在大规模实证数据流中把守数学守恒底线：
 $$\text{全量输入 } N_{\text{raw}} = \text{有效处理 } N_{\text{valid}} + \text{合法排除 } N_{\text{excluded}}$$
-严格断言交集为空、并集完全一致、任一文件零重复键、零静默丢弃、计数守恒。记录缺少 ID 字段（依次尝试 `--id-key`、`paper_id`、`doc_id`）时直接报错，不会被当作空串放行。
+严格断言交集为空、并集完全一致、任一文件零重复键、零静默丢弃、计数守恒。记录缺少 ID 字段（依次尝试 `--id-key`、`paper_id`、`doc_id`）时直接报错，不会被当作空串放行。JSON 输入应为记录列表，或只含一个列表字段 `items` / `data` 的对象；字典的键本身就是 ID 时须显式加 `--dict-keys-as-ids`，其他结构一律报错。
 
 ```bash
 python3 tools/audit_multiset_integrity.py \
@@ -86,7 +86,7 @@ python3 tools/audit_multiset_integrity.py \
 
 ## 🧪 回归测试
 
-工具箱、骨架里的等待脚本和关单脚本，以及技能安装脚本都有回归测试，只依赖 Python 标准库：
+工具箱、骨架里的等待脚本和关单脚本，以及技能安装脚本都有回归测试，只依赖 Python 标准库（Word 排版的测试需要 `python-docx`，没装就跳过）：
 
 ```bash
 tools/tests/run.sh                              # 并行

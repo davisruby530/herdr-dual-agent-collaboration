@@ -15,7 +15,7 @@ audit_multiset_integrity.py
    - 唯一性公理（无重复键）：len(ids) == len(set(ids))
 
 用法：
-    python audit_multiset_integrity.py --raw <file> --valid <file> [--excluded <file>] [--id-key id] [--report <file>]
+    python audit_multiset_integrity.py --raw <file> --valid <file> [--excluded <file>] [--id-key id] [--dict-keys-as-ids] [--report <file>]
 
 输入文件支持 JSON、JSONL 或纯文本每行一个 ID (TXT)。
 """
@@ -35,64 +35,53 @@ class UnsupportedWrapperError(ValueError):
     """JSON 顶层包装结构无法识别。不能把包装字段名误当成记录 ID。"""
 
 
+class DuplicateKeyError(ValueError):
+    """同一 JSON 对象里出现重复的键。"""
+
+
 WRAPPER_KEYS = ("items", "data")
 
 
-def find_nested_wrapper(value: Any, path: str = "") -> str:
-    """在嵌套对象里查找字段名为 items 或 data 且值为列表的结构，返回字段路径。
-
-    找不到时返回空串。顶层对象里出现这类嵌套包装时，不能把外层字段名当作记录 ID。
-    """
-    if isinstance(value, dict):
-        for key, child in value.items():
-            child_path = f"{path}.{key}" if path else key
-            if key in WRAPPER_KEYS and isinstance(child, list):
-                return child_path
-            found = find_nested_wrapper(child, child_path)
-            if found:
-                return found
-    return ""
+def has_list(value: Any) -> bool:
+    return isinstance(value, list) or (isinstance(value, dict) and any(has_list(v) for v in value.values()))
 
 
-def unwrap_records(data: Any, filepath: Path) -> Any:
-    """解析 JSON 顶层结构：记录列表、已知包装对象，或以字典键作为 ID 的对象。
+def unwrap_records(data: Any, filepath: Path, dict_keys_as_ids: bool = False) -> Any:
+    """解析 JSON 顶层结构，返回记录列表；返回 None 表示按字典键作为 ID 处理。
 
-    返回记录列表；返回 None 表示应按字典键作为 ID 处理。
-    不认识的包装结构（如字段值为列表但字段名不在支持列表中）必须报错。
+    不猜测“字典的键就是 ID”：猜错时会把包装字段名当成 ID，漏掉丢失的记录。
     """
     if isinstance(data, list):
         return data
-    if isinstance(data, dict):
-        for top_key, value in data.items():
-            if isinstance(value, dict):
-                nested = find_nested_wrapper(value, top_key)
-                if nested:
-                    raise UnsupportedWrapperError(
-                        f"{filepath}: 不认识的包装结构，字段 '{top_key}' 内的对象包含列表字段 '{nested}'；"
-                        f"支持的顶层包装字段为 {', '.join(WRAPPER_KEYS)}，"
-                        f"不能把外层字段名 '{top_key}' 当作记录 ID"
-                    )
-        for key in WRAPPER_KEYS:
-            if key in data:
-                if isinstance(data[key], list):
-                    return data[key]
-                raise UnsupportedWrapperError(
-                    f"{filepath}: 不支持的包装结构，字段 '{key}' 的值应为记录列表，"
-                    f"实际为 {type(data[key]).__name__}；支持的包装字段为 {', '.join(WRAPPER_KEYS)}"
-                )
-        list_keys = [k for k, v in data.items() if isinstance(v, list)]
-        if list_keys:
-            raise UnsupportedWrapperError(
-                f"{filepath}: 不认识的包装结构，字段 '{list_keys[0]}' 的值是列表；"
-                f"支持的包装字段为 {', '.join(WRAPPER_KEYS)}，"
-                "或者使用以字典键作为 ID 的对象"
-            )
-        # 字典的键本身就是 ID
+    if not isinstance(data, dict):
+        raise UnsupportedWrapperError(
+            f"{filepath}: 不认识的 JSON 顶层结构 {type(data).__name__}；应为记录列表或包装对象（字段 items 或 data）"
+        )
+    if dict_keys_as_ids:
         return None
-    raise UnsupportedWrapperError(
-        f"{filepath}: 不认识的 JSON 顶层结构 {type(data).__name__}；"
-        "应为记录列表、包装对象（字段 items 或 data）或以字典键作为 ID 的对象"
-    )
+    wrappers = [k for k in WRAPPER_KEYS if isinstance(data.get(k), list)]
+    if len(wrappers) != 1:
+        raise UnsupportedWrapperError(
+            f"{filepath}: 不认识的包装结构，顶层字段为 {', '.join(map(repr, list(data)[:5]))}；"
+            f"应为记录列表，或恰有一个列表字段 {' / '.join(WRAPPER_KEYS)} 的对象。"
+            "如果字典的键本身就是记录 ID，请加 --dict-keys-as-ids"
+        )
+    others = [k for k, v in data.items() if k != wrappers[0] and has_list(v)]
+    if others:
+        raise UnsupportedWrapperError(
+            f"{filepath}: 不认识的包装结构，除 '{wrappers[0]}' 外，字段 '{others[0]}' 也含有列表，无法确定哪些是记录"
+        )
+    return data[wrappers[0]]
+
+
+def unique_object(pairs):
+    """JSON 对象里的重复键默认会被静默合并，必须报错。"""
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise DuplicateKeyError(f"JSON 对象中有重复的键 {key!r}")
+        result[key] = value
+    return result
 
 
 def record_id(item: Any, id_key: str, filepath: Path, position: int) -> str:
@@ -109,7 +98,7 @@ def record_id(item: Any, id_key: str, filepath: Path, position: int) -> str:
     return str(value)
 
 
-def extract_ids_from_file(filepath: Path, id_key: str = "id") -> List[str]:
+def extract_ids_from_file(filepath: Path, id_key: str = "id", dict_keys_as_ids: bool = False) -> List[str]:
     """通用提取文件中的唯一标识符列表 (保持原始出现顺序)"""
     if not filepath.exists():
         raise FileNotFoundError(f"文件不存在: {filepath}")
@@ -118,17 +107,17 @@ def extract_ids_from_file(filepath: Path, id_key: str = "id") -> List[str]:
     suffix = filepath.suffix.lower()
 
     if suffix == ".jsonl":
-        with open(filepath, "r", encoding="utf-8") as f:
+        with open(filepath, "r", encoding="utf-8-sig") as f:
             position = 0
             for line in f:
                 line = line.strip()
                 if line:
                     position += 1
-                    ids.append(record_id(json.loads(line), id_key, filepath, position))
+                    ids.append(record_id(json.loads(line, object_pairs_hook=unique_object), id_key, filepath, position))
     elif suffix == ".json":
-        with open(filepath, "r", encoding="utf-8") as f:
-            data = json.load(f)
-            records = unwrap_records(data, filepath)
+        with open(filepath, "r", encoding="utf-8-sig") as f:
+            data = json.load(f, object_pairs_hook=unique_object)
+            records = unwrap_records(data, filepath, dict_keys_as_ids)
             if records is not None:
                 ids = [record_id(item, id_key, filepath, i) for i, item in enumerate(records, 1)]
             else:
@@ -136,11 +125,16 @@ def extract_ids_from_file(filepath: Path, id_key: str = "id") -> List[str]:
                 ids = [record_id(k, id_key, filepath, i) for i, k in enumerate(data.keys(), 1)]
     else:
         # TXT 每行一个 ID
-        with open(filepath, "r", encoding="utf-8") as f:
+        with open(filepath, "r", encoding="utf-8-sig") as f:
+            skipped = 0
             for line in f:
                 val = line.strip()
-                if val and not val.startswith("#"):
+                if val.startswith("#"):
+                    skipped += 1
+                elif val:
                     ids.append(val)
+            if skipped:
+                print(f"    - 注意：{filepath} 有 {skipped} 行以 # 开头，按注释跳过，未计入")
 
     return ids
 
@@ -150,6 +144,7 @@ def audit_multiset(
     valid_file: Path,
     excluded_file: Path = None,
     id_key: str = "id",
+    dict_keys_as_ids: bool = False,
     report_output: Path = None
 ) -> int:
     print(f"[*] 启动全量输入输出多重集对账审计:")
@@ -159,10 +154,10 @@ def audit_multiset(
         print(f"    - 合法排除集 (Excluded): {excluded_file}")
 
     try:
-        raw_ids = extract_ids_from_file(raw_file, id_key=id_key)
-        valid_ids = extract_ids_from_file(valid_file, id_key=id_key)
-        excluded_ids = extract_ids_from_file(excluded_file, id_key=id_key) if excluded_file else []
-    except (MissingIdError, UnsupportedWrapperError) as e:
+        raw_ids = extract_ids_from_file(raw_file, id_key=id_key, dict_keys_as_ids=dict_keys_as_ids)
+        valid_ids = extract_ids_from_file(valid_file, id_key=id_key, dict_keys_as_ids=dict_keys_as_ids)
+        excluded_ids = extract_ids_from_file(excluded_file, id_key=id_key, dict_keys_as_ids=dict_keys_as_ids) if excluded_file else []
+    except (MissingIdError, UnsupportedWrapperError, DuplicateKeyError) as e:
         print(f"[FAIL] {e}", file=sys.stderr)
         return 1
 
@@ -268,6 +263,7 @@ def main():
     parser.add_argument("--valid", required=True, help="处理后的有效输出文件路径")
     parser.add_argument("--excluded", default=None, help="可选：显式过滤/排除的记录文件路径")
     parser.add_argument("--id-key", default="id", help="记录中唯一 ID 字段名 (默认 id)")
+    parser.add_argument("--dict-keys-as-ids", action="store_true", help="JSON 顶层对象的键本身就是记录 ID 时使用（对全部 JSON 输入生效）")
     parser.add_argument("--report", default=None, help="可选：审计报告输出 JSON 文件路径")
     args = parser.parse_args()
 
@@ -276,6 +272,7 @@ def main():
         valid_file=Path(args.valid),
         excluded_file=Path(args.excluded) if args.excluded else None,
         id_key=args.id_key,
+        dict_keys_as_ids=args.dict_keys_as_ids,
         report_output=Path(args.report) if args.report else None
     ))
 

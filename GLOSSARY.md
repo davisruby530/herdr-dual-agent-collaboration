@@ -5,7 +5,7 @@
 ## 阶段
 
 **规划阶段 (Planning Phase)**:
-Principal 与单个 agent 通过 grill-with-docs → to-spec → to-tickets 产出 Spec 与工单的阶段；不建工单、不提审，两大铁律不适用。
+Principal 与单个 agent 通过 grill-with-docs → to-spec → to-tickets 产出 Spec 与工单的阶段；不实现工单、不提审，两大铁律不适用。
 _Avoid_: 方案设计阶段、前期准备
 
 **执行阶段 (Execution Phase)**:
@@ -51,7 +51,7 @@ _Avoid_: 提交、送审
 _Avoid_: 验收指标、自检指标
 
 **上报 (Escalation)**:
-Coder 暂停 goal 并请求 Principal 裁决的动作；触发于同一工单连续 3 轮 CHANGES_REQUIRED、裁决为 SPEC_DEFECT、Coder 不认可某必须修改项或发现 Spec/工单有缺陷、等不到裁决，或关单脚本拒绝。
+Coder 暂停 goal 并请求 Principal 裁决的动作；触发于同一工单连续 3 轮 CHANGES_REQUIRED、裁决为 SPEC_DEFECT、Coder 不认可某必须修改项或发现 Spec/工单有缺陷、等不到裁决、Reviewer 在等 Principal 确认裁定、没有可开工的工单，或关单脚本拒绝。
 _Avoid_: 求助、人工介入
 
 **ACCEPTED**:

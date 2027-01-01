@@ -173,6 +173,11 @@ class TicketTest(CloseTicketCase):
         self.reviewed()
         self.assert_rejected("09")
 
+    def test_field_after_blockers_is_not_a_blocker(self):
+        self.ticket(blocked="None\n**Created:** 2026-12-31")
+        self.reviewed()
+        self.assertEqual(self.run_script().returncode, 0)
+
     def test_unreadable_blockers(self):
         for text in ("待定", "无法确定", "Nonexistent"):
             with self.subTest(text):
@@ -244,6 +249,24 @@ class ReportTest(CloseTicketCase):
         self.submission(sha, 2)
         self.assert_rejected("第 2 轮")
 
+    def test_deleted_round_is_rejected(self):
+        sha = self.reviewed()
+        self.submission(sha, 2)
+        self.acceptance(sha, 2, "CHANGES_REQUIRED")
+        self.commit("review2")
+        for p in (self.dir / REVIEWS).glob("02-*-round2.*"):
+            p.unlink()
+        self.assert_rejected("删除")
+        self.commit("drop")
+        self.assert_rejected("删除")
+
+    def test_evidence_with_bom(self):
+        sha = self.implement()
+        self.submission(sha)
+        self.acceptance(sha, evidence='\ufeff{"a": 1}')
+        self.commit("review")
+        self.assertEqual(self.run_script().returncode, 0)
+
     def test_malformed_round_name(self):
         self.reviewed()
         self.write(f"{REVIEWS}/02-submission-round02.md", "x")
@@ -297,6 +320,23 @@ class CommitTest(CloseTicketCase):
         self.reviewed()
         self.git("mv", "app.py", f"{REVIEWS}/app.py")
         self.assert_rejected("app.py")
+
+    def test_acceptance_criteria_changed_after_review(self):
+        self.reviewed()
+        path = self.dir / TICKET
+        path.write_text(path.read_text(encoding="utf-8").replace("标准", "降低后的标准"), encoding="utf-8")
+        self.assert_rejected("工单内容")
+        self.commit("weaken")
+        self.assert_rejected("工单内容")
+
+    def test_ticked_checkbox_and_status_may_change(self):
+        self.ticket(status="ready-for-agent")
+        self.reviewed()
+        self.ticket()
+        path = self.dir / TICKET
+        path.write_text(path.read_text(encoding="utf-8").replace("[ ]", "[x]"), encoding="utf-8")
+        r = self.run_script("--close")
+        self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_spec_changed_after_review(self):
         self.reviewed()

@@ -9,13 +9,13 @@ description: 在项目中建立并启动 Herdr 双智能体协作（Coder 逐单
 
 ## 先判断处在哪一步
 
-- 项目 `AGENTS.md` 里已有“执行阶段的两大铁律”：先看有没有 `scripts/close-ticket.py`，没有就是旧版骨架，照项目现有规则执行，不自行升级，并告诉用户。然后跳到“启动执行阶段”，或按你的角色读 `AGENTS.md` 第 4–5 节（Coder）、第 7 节（Reviewer）。
+- 项目 `AGENTS.md` 里已有“执行阶段的两大铁律”：先看 `AGENTS.md` 里有没有提到 `scripts/close-ticket.py`，没有就是旧版规则（即使脚本文件已经存在），照项目现有规则执行，不自行升级，并告诉用户。用户要求升级时，按 `references/guide.md` 第十节做。然后跳到“启动执行阶段”，或按你的角色读 `AGENTS.md` 第 4–5 节（Coder）、第 7 节（Reviewer）。
 - 否则从“安装”开始。
 
 ## 安装
 
 1. 确认项目是 git 仓库。
-2. `cp -rn <本技能目录>/assets/project/. <项目根目录>/`。完成标准：逐个核对骨架文件，被 `-n` 跳过的同名文件（常见是 `AGENTS.md`、`CLAUDE.md`、`.gitignore`）已把骨架内容手工合并进去。
+2. `cp -rn <本技能目录>/assets/project/. <项目根目录>/`。完成标准：逐个核对骨架文件，被 `-n` 跳过的同名文件（常见是 `AGENTS.md`、`CLAUDE.md`）已把骨架内容手工合并进去；测试缓存已写进 `.gitignore`。
 3. 配置 tracker（`docs/agents/issue-tracker.md`、`domain.md`）：请用户运行 `/setup-matt-pocock-skills`；用户选择沿用现有本地约定时，在回复里说明缺这两个文件。
 4. 与用户确认角色分工是否照模板。分工有变（例如正文由 Reviewer 执笔、Coder 只核对），在 `AGENTS.md` 末尾增一节写明适用范围、执笔、核对、通过条件，执笔者不得自行判定通过。
 
@@ -25,9 +25,9 @@ description: 在项目中建立并启动 Herdr 双智能体协作（Coder 逐单
 
 ## 启动执行阶段
 
-1. 提交 Spec、工单和规则文件：Reviewer 在 worktree 里按 commit 复验，未提交的内容它看不到。
+1. 提交骨架、`docs/agents/` 配置、Spec 和工单，直到 `git status` 干净：Reviewer 在 worktree 里按 commit 复验，未提交的内容它看不到。
 2. 确认在 Herdr 内（`HERDR_ENV=1`），用 `herdr pane list` 按标签和工作目录找对方窗格；同一台机器上常有别的项目的 coder、reviewer。
-3. `herdr agent prompt <窗格> "<指令>"` 发出角色指令，写明：角色、Spec 路径、基线 commit、己方窗格号、什么情况下上报。Claude Code 的 Coder 可在指令前加 `/goal`；其他 agent（如 agy、codex）按普通指令发。
+3. `herdr agent prompt <窗格> "<指令>"` 发出角色指令，写明：角色、Spec 路径、基线 commit、己方窗格号、什么情况下上报。支持 `/goal` 的 Coder（如 Claude Code）可在指令前加 `/goal`；其他按普通指令发。
 4. 用 `herdr agent read <窗格>` 确认指令已被提交并开始执行。完成标准：看到对方在处理它。
 5. 己方是 Reviewer：结束回合，等【提审】通知。
 

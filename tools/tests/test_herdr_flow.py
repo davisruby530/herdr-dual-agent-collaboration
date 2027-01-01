@@ -3,6 +3,7 @@
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -43,6 +44,34 @@ class CloseWithoutReviewerCommitTest(CloseTicketCase):
         self.git("commit", "-q", "-m", "spec")
         self.finish_round(2, "ACCEPTED")
         self.assertEqual(self.run_script("--no-reviewer-commit", "--close").returncode, 0)
+
+    def test_ignored_reports_are_rejected(self):
+        self.write(".gitignore", "*.json\n")
+        self.git("add", ".gitignore")
+        self.git("commit", "-q", "-m", "ignore")
+        self.finish_round(1, "ACCEPTED")
+        self.assert_rejected(".gitignore", "--no-reviewer-commit")
+        self.git("add", "-f", f"{REVIEWS}/02-evidence-round1.json")
+        r = self.run_script("--no-reviewer-commit", "--close")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(len(self.git("ls-files", "--", REVIEWS).splitlines()), 3)
+
+    def test_force_added_ticket_in_ignored_directory(self):
+        self.write(".gitignore", ".scratch/\n")
+        self.git("add", ".gitignore")
+        self.git("commit", "-q", "-m", "ignore")
+        self.finish_round(1, "ACCEPTED")
+        r = self.run_script("--no-reviewer-commit", "--close")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("**Status:** completed", self.git("show", f"HEAD:{TICKET}"))
+
+    def test_ascii_terminal_does_not_turn_success_into_failure(self):
+        self.finish_round(1, "ACCEPTED")
+        self.env["PYTHONIOENCODING"] = "ascii"
+        script = REPO / "templates/project/scripts/close-ticket.py"
+        r = subprocess.run([sys.executable, str(script), "demo", "02", "--no-reviewer-commit", "--close"],
+                           cwd=self.dir, env=self.env, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_code_changed_after_review(self):
         self.finish_round(1, "ACCEPTED")

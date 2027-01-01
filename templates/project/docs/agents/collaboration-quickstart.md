@@ -29,9 +29,9 @@
 ### 2. 规划阶段（在 Coder 窗格进行，Reviewer 不参与）
 1. `/grill-with-docs <你的想法>`：逐轮回答问题。这一步**不需要已有 Spec**。
 2. `/to-spec`：把讨论结果整理成 Spec，发布到 tracker。
-3. `/to-tickets`：审核拆分方案，检查粒度和前置工单是否正确，满意后批准。
+3. `/to-tickets`：审核拆分方案，检查粒度和前置工单是否正确，满意后批准。`Blocked by` 只写编号（没有就写 `None`），不附标题，否则标题里的年份等数字会被当成前置工单。
 
-批准就是**交接点**。使用本地 tracker 时，先把 Spec 和工单提交到 git，否则工单通过后关不了单。建议随后在 Coder 窗格 `/clear`，让执行阶段从干净的上下文开始，因为 Spec 和工单都已经落盘。
+批准就是**交接点**。开工前先提交骨架文件、`docs/agents/` 下的配置，以及本地 tracker 的 Spec 和工单，直到 `git status` 干净，否则工单通过后关不了单。建议随后在 Coder 窗格 `/clear`，让执行阶段从干净的上下文开始，因为 Spec 和工单都已经落盘。
 
 > **写论文时**：grill 的内容是目标期刊、论文现状和本轮修改重点；`/to-tickets` 时让它以框架仓库里 `templates/academic_paper_workflow.md` 的【1】–【7】为骨架拆分，【0】写进 Spec 作为通用写作规范。
 
@@ -49,10 +49,12 @@ Coder 遇到以下情况会停下，并以【上报】开头说明原因：
 
 | 上报原因 | 你要做的 |
 | :--- | :--- |
-| 同一工单连续 3 轮为 CHANGES_REQUIRED | 读最新的 submission 和 acceptance，裁定由谁让步，然后重新发 `/goal` 并写明裁定，Coder 会把它写进下一轮提审报告， 让 Coder 继续（轮次从下一轮重新计数） |
-| Coder 不认可某个必须修改项 | 在 Coder 与 Reviewer 之间仲裁，把结论告诉双方，再重新发 `/goal` |
+| 同一工单连续 3 轮为 CHANGES_REQUIRED | 读最新的 submission 和 acceptance，裁定由谁让步。**先在 Reviewer 窗格亲自说明裁定**，再重新发 `/goal` 并写明同样的裁定（轮次从下一轮重新计数） |
+| Coder 不认可某个必须修改项 | 在 Coder 与 Reviewer 之间仲裁，**在两个窗格分别亲自说明结论**，再重新发 `/goal`。Reviewer 不认 Coder 转述的裁定 |
 | Reviewer 裁决为 SPEC_DEFECT，或 Coder 发现 Spec、工单有缺陷 | 回到规划阶段：`/grill-with-docs` 只针对缺陷修订 Spec，`/to-tickets` 重新生成受影响且未完成的工单，旧工单标为 `superseded`，把后续工单 `Blocked by` 中的旧编号改成新编号，全部提交后再重新发 `/goal`。**调用 `/to-tickets` 时务必说明："从现有最大编号加 1 开始编号，不要删除或改写已有工单文件"**，否则它会从 01 开始，覆盖旧工单。 |
 | 等不到裁决 | 到 Reviewer 窗格查看：停在权限确认上就处理它；会话已断就新开并重发启动语。然后重新发 `/goal`，Coder 会接着等同一轮的裁决 |
+| Reviewer 在等你确认裁定 | 到 Reviewer 窗格亲自说明裁定，让它继续复核，再重新发 `/goal` |
+| 没有可开工的工单 | 查看剩余工单的前置工单是否已被替代，改正 `Blocked by` 并提交，再重新发 `/goal` |
 | 关单脚本拒绝 | 按所给原因查看是谁在复验后又改了文件，决定还原改动还是重新提审，再重新发 `/goal` |
 
 已经 `completed` 的工单默认不重开。

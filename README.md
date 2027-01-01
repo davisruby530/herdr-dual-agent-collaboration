@@ -7,16 +7,23 @@
 
 **完整指南**：[`docs/agents/coder-reviewer-herdr-collaboration-guide.md`](./docs/agents/coder-reviewer-herdr-collaboration-guide.md)
 
+## 前提
+
+- [Herdr](https://herdr.dev)、git、Python 3.9 或更高版本；Linux 或 macOS。
+- 规划用的 `/setup-matt-pocock-skills`、`/grill-with-docs`、`/to-spec`、`/to-tickets`，以及执行时用的 `tdd`、`code-review`，都来自第三方技能库 [mattpocock/skills](https://github.com/mattpocock/skills)，请按其说明安装。没有 `tdd`、`code-review` 也能执行，办法见 `AGENTS.md` 第 4 节。
+
 ## 作为技能安装
 
 让 Claude Code、Codex、Antigravity（agy）、pi 等直接调用本框架：
 
 ```bash
-skills/install.sh          # 安装到 ~/.agents/skills/herdr-dual-agent 并建软链接
-skills/install.sh --force  # 仓库更新后重装
+bash skills/install.sh          # 安装到 ~/.agents/skills/herdr-dual-agent 并建软链接
+bash skills/install.sh --force  # 仓库更新后重装
 ```
 
 安装后新开会话，对 agent 说“用双 agent 协作推进本项目”即可。不安装技能时，按下面的步骤手工使用。
+
+已用旧版的项目不会随技能更新而改变，升级办法见[完整指南](./docs/agents/coder-reviewer-herdr-collaboration-guide.md)第十节。
 
 ## 快速上手
 
@@ -25,7 +32,7 @@ skills/install.sh --force  # 仓库更新后重装
    cp -rn templates/project/. <你的项目>/
    ```
    这会放入 `AGENTS.md`、`CLAUDE.md`、`docs/reviews/` 下的两份评审模板、等待脚本 `scripts/wait-for-verdict.sh`、关单脚本 `scripts/close-ticket.py`、数据防线工具 `tools/`，以及给人看的操作说明 `docs/agents/collaboration-quickstart.md`。路径与 `AGENTS.md` 中的引用一致，无需改名。项目须是 git 仓库；再运行一次 `/setup-matt-pocock-skills` 配置 tracker。
-2. 规划：`/grill-with-docs` → `/to-spec` → `/to-tickets`，批准拆分方案。
+2. 规划：`/grill-with-docs` → `/to-spec` → `/to-tickets`，批准拆分方案。然后提交骨架、`docs/agents/` 配置、Spec 和工单，直到 `git status` 干净；有未提交的文件会关不了单。
 3. 执行：启动 Herdr 的 Coder 与 Reviewer 两个窗格。在 Reviewer 窗格发出启动语：
    ```
    你是本项目的 Reviewer。按 AGENTS.md 第 7 节工作，等待 Herdr 的【提审】通知后开始复核；未收到通知时不做任何事。
@@ -47,7 +54,7 @@ skills/install.sh --force  # 仓库更新后重装
 | ├ [`CLAUDE.md`](./templates/project/CLAUDE.md) | 让 Claude Code 加载 `AGENTS.md` |
 | ├ [`docs/reviews/submission-template.md`](./templates/project/docs/reviews/submission-template.md) | Coder 提审报告模板 |
 | ├ [`scripts/wait-for-verdict.sh`](./templates/project/scripts/wait-for-verdict.sh) | Coder 提审后阻塞等待裁决，避免 `/goal` 续跑空转 |
-| ├ [`scripts/close-ticket.py`](./templates/project/scripts/close-ticket.py) | 裁决为 ACCEPTED 后核对并关单，补交各轮评审记录（从 orca-dual-agent 移植） |
+| ├ [`scripts/close-ticket.py`](./templates/project/scripts/close-ticket.py) | 裁决为 ACCEPTED 后核对并关单，补交各轮评审记录 |
 | ├ [`tools/`](./templates/project/tools/) | 数据防线工具：多重集守恒审计、字符切片断言 |
 | ├ [`docs/agents/collaboration-quickstart.md`](./templates/project/docs/agents/collaboration-quickstart.md) | 给人看的操作说明：每一步做什么、如何处理上报 |
 | └ [`docs/reviews/acceptance-template.md`](./templates/project/docs/reviews/acceptance-template.md) | Reviewer 验收报告模板 |

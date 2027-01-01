@@ -90,6 +90,10 @@ def build_distribution_zip(
         print(f"[ERROR] 源路径位于凭据目录或本身是凭据，拒绝打包: {given_path}", file=sys.stderr)
         return 1
 
+    if source_path == output_zip:
+        print(f"[ERROR] 输出文件与源文件相同，会覆盖源文件: {output_zip}", file=sys.stderr)
+        return 1
+
     print(f"[*] 开始构建跨平台防乱码分发包:")
     print(f"    - 源路径: {source_path}")
     print(f"    - 输出包: {output_zip}")
