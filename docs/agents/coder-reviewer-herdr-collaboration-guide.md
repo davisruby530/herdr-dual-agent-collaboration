@@ -119,7 +119,7 @@ scripts/wait-for-verdict.sh docs/reviews/<spec-slug>/<NN>-acceptance-round<N>.md
 - **ACCEPTED**：运行 `python3 scripts/close-ticket.py <spec-slug> <NN> --no-reviewer-commit --close`。脚本核对前置工单、三份记录、裁决、commit，以及复验后有没有其他改动（包括工单的验收标准）；通过后改为 `completed`，并把各轮提审、验收和证据一起提交。远程 tracker 把 `--close` 换成 `--remote-tracker`，脚本只检查，提交和关单由 Coder 完成。该脚本防止疏漏，不能防止蓄意伪造；
 - **CHANGES_REQUIRED**：只修必须修改项及其直接影响，重跑全部测试，以 Round N+1 重新提审；
 - **SPEC_DEFECT**：问题出在 Spec 或工单本身，直接上报，不计入退回轮次；
-- **goal 完成条件**：当前 Spec 下全部工单为 `completed` 或 `superseded`，或已上报。goal 的完成条件里必须包含"或已上报"，否则上报后 Stop hook 仍会让 Coder 继续工作。
+- **goal 完成条件**：当前 Spec 下全部工单为 `completed` 或 `superseded`，且 `待入库/说明.md` 不存在；或已上报。goal 的完成条件里必须包含"或已上报"，否则上报后 Stop hook 仍会让 Coder 继续工作。
 
 ### 4. 提审到关单期间要加资料或改文件
 关单脚本会比较“Reviewer 复验的版本”和“现在的版本”，除本 Spec 的评审记录和工单文件外，多出任何改动都拒绝，未提交的新文件也算。这是有意的：防止没审过的内容跟着过关，所以不给“参考资料”之类的目录开免检，它们可能正是计算依据。
