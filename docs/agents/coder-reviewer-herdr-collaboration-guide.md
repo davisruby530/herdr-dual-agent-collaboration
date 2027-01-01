@@ -260,5 +260,5 @@ $$N = N_{\text{valid}} + N_{\text{excluded}}$$
 
 1. 等手头的工单关单后再做，不在工单进行中更换规则。
 2. 用新骨架替换 `AGENTS.md`、`docs/reviews/` 下的两份模板、`scripts/`、`tools/` 下的两个数据工具，以及 `docs/agents/collaboration-quickstart.md`。**项目自己加的内容要先找出来，再合并回去**。不要只重跑 `cp -rn`：它会跳过已有文件，留下新脚本配旧规则。
-3. 检查未完成的工单：`Blocked by` 只写编号，没有就写 `None`；状态行写成 `**Status:** <状态>`。
+3. 检查全部工单的状态行：写成 `**Status:** <状态>`，后面不加说明（已完成的也要改，否则后续工单会因读不出前置状态而关不了）。未完成的工单，`Blocked by` 只写编号，没有就写 `None`。
 4. 提交全部改动，直到 `git status` 干净；Coder 与 Reviewer 都新开会话，重新读规则。

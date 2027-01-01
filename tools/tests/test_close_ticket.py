@@ -260,6 +260,23 @@ class ReportTest(CloseTicketCase):
         self.commit("drop")
         self.assert_rejected("删除")
 
+    def test_misnamed_report_can_be_renamed(self):
+        sha = self.reviewed()
+        folder = self.dir / REVIEWS
+        (folder / "02-evidence-round01.json").write_text("{}", encoding="utf-8")
+        self.commit("misnamed")
+        self.assert_rejected("命名")
+        (folder / "02-evidence-round01.json").unlink()
+        self.commit("fixed")
+        self.assertEqual(self.run_script().returncode, 0, self.run_script().stderr)
+
+    def test_ignored_log_beside_reports_is_not_a_record(self):
+        self.write(".gitignore", "*.log\n*.tmp\n")
+        self.reviewed()
+        self.write(f"{REVIEWS}/02-pytest.log", "x")
+        self.write(f"{REVIEWS}/02-acceptance-round1.md.tmp", "x")
+        self.assertEqual(self.run_script().returncode, 0, self.run_script().stderr)
+
     def test_evidence_with_bom(self):
         sha = self.implement()
         self.submission(sha)
@@ -337,6 +354,19 @@ class CommitTest(CloseTicketCase):
         path.write_text(path.read_text(encoding="utf-8").replace("[ ]", "[x]"), encoding="utf-8")
         r = self.run_script("--close")
         self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_status_line_and_checkbox_variants_may_change(self):
+        for before, after in (
+            ("**Status:** 待办\n\n- [ ] 标准\n", "**Status:** in_progress\n\n- [x] 标准\n"),
+            ("**Status:** ready for agent（可开工）\n\n1. [ ] 标准", "**Status:** `in_progress`\n\n1. [x] 标准\n\n"),
+            ("- [ ] 标准\n", "**Status:** in_progress\n\n- [ ] 标准  \n"),
+        ):
+            with self.subTest(before=before):
+                head = "# 02\n\n**Blocked by:** 01\n\n"
+                self.write(TICKET, head + before)
+                self.reviewed()
+                self.write(TICKET, head + after)
+                self.assertEqual(self.run_script().returncode, 0, self.run_script().stderr)
 
     def test_spec_changed_after_review(self):
         self.reviewed()

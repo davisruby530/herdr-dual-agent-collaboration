@@ -57,9 +57,13 @@ def unwrap_records(data: Any, filepath: Path, dict_keys_as_ids: bool = False) ->
         raise UnsupportedWrapperError(
             f"{filepath}: 不认识的 JSON 顶层结构 {type(data).__name__}；应为记录列表或包装对象（字段 items 或 data）"
         )
-    if dict_keys_as_ids:
-        return None
     wrappers = [k for k in WRAPPER_KEYS if isinstance(data.get(k), list)]
+    if dict_keys_as_ids:
+        if wrappers:
+            raise UnsupportedWrapperError(
+                f"{filepath}: 顶层字段 '{wrappers[0]}' 是记录列表，属于包装结构，不能使用 --dict-keys-as-ids"
+            )
+        return None
     if len(wrappers) != 1:
         raise UnsupportedWrapperError(
             f"{filepath}: 不认识的包装结构，顶层字段为 {', '.join(map(repr, list(data)[:5]))}；"
@@ -69,7 +73,7 @@ def unwrap_records(data: Any, filepath: Path, dict_keys_as_ids: bool = False) ->
     others = [k for k, v in data.items() if k != wrappers[0] and has_list(v)]
     if others:
         raise UnsupportedWrapperError(
-            f"{filepath}: 不认识的包装结构，除 '{wrappers[0]}' 外，字段 '{others[0]}' 也含有列表，无法确定哪些是记录"
+            f"{filepath}: 不认识的包装结构，除 '{wrappers[0]}' 外，字段 '{others[0]}' 也含有列表，无法确定哪些是记录；请先导出为只含记录的列表"
         )
     return data[wrappers[0]]
 

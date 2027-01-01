@@ -211,6 +211,11 @@ class AuditMultisetTest(TmpDirCase):
                 self.assertEqual(r.returncode, 1, r.stdout)
                 self.assertNotIn("[SUCCESS]", r.stdout)
 
+    def test_dict_flag_does_not_accept_wrappers(self):
+        raw = self.write("raw.json", {"items": [{"id": 1}, {"id": 2}]})
+        valid = self.write("valid.json", {"items": [{"id": 1}]})
+        self.assertEqual(self.audit(raw, valid, None, "--dict-keys-as-ids").returncode, 1)
+
     def test_wrapper_with_plain_metadata_passes(self):
         raw = self.write("raw.json", {"items": [{"id": 1}], "total": 1, "meta": {"source": "x"}})
         self.assertEqual(self.audit(raw, raw).returncode, 0)
@@ -454,6 +459,13 @@ class WaitForVerdictTest(TmpDirCase):
         start = time.monotonic()
         self.assertEqual(self.wait(self.dir / "nope.md", 1).returncode, 2)
         self.assertLess(time.monotonic() - start, 5)
+
+    def test_leading_zero_is_decimal(self):
+        r = subprocess.run(["bash", str(self.SCRIPT), str(self.dir / "nope.md"), "01"], capture_output=True, timeout=10)
+        self.assertEqual(r.returncode, 2)
+        self.assertEqual(self.wait(self.dir / "nope.md", "00").returncode, 2)
+        report = self.write("有报告.md", "x")
+        self.assertEqual(self.wait(report, "08").returncode, 0)
 
     def test_bad_usage_returns_64(self):
         self.assertEqual(self.wait().returncode, 64)

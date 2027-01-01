@@ -23,7 +23,7 @@
 2. **严禁擅自闭环**：只有 Reviewer 的书面 ACCEPTED 才能让工单变为 `completed`，且必须由 `scripts/close-ticket.py` 核对后关单，不得手工改状态（远程 tracker 见第 5 节）。自测通过、`code-review` 通过、运行成功都不等于验收通过。CHANGES_REQUIRED 时工单保持 `in_progress`，Coder 做根因修复后递增轮次重新提审，不得降低断言、删测试或硬编码结果。
 
 ## 4. Coder：单张工单的执行步骤
-1. **先查有没有 `in_progress` 的工单**（会话中断、重启或 `/clear` 之后尤其如此）。有就接着做，不另开新工单，按编号最大的一轮判断：有验收报告的，按第 5 节处理裁决；只有提审报告的，确认 Reviewer 已收到通知后进入等待；都没有的，继续实现。没有才从 tracker 选一张可开工的工单（前置工单全部 `completed`；多张可开工时取编号最小者），确认 `git status` 干净，状态改为 `in_progress`，读取工单全文与 Spec 相关条目。
+1. **先查有没有 `in_progress` 的工单**（会话中断、重启或 `/clear` 之后尤其如此）。有就接着做，不另开新工单，按编号最大的一轮判断：有验收报告的，按第 5 节处理裁决，其中已经上报且 Principal 已处理的，按“上报后恢复”做；只有提审报告的，确认 Reviewer 已收到通知后进入等待；都没有的，继续实现。没有才从 tracker 选一张可开工的工单（前置工单全部 `completed`；多张可开工时取编号最小者），确认 `git status` 干净，状态改为 `in_progress`，读取工单全文与 Spec 相关条目。
 2. 判定**工单类型**：
    - **代码**：调用 `tdd` 技能，在 Spec 约定的测试接缝上测试先行。
    - **数据**：同代码工单，另需满足数据防线：输入输出多重集守恒（N = N_valid + N_excluded，且无重复键，用 `tools/audit_multiset_integrity.py`；JSON 以字典键为 ID 时加 `--dict-keys-as-ids`）、抽取结果的字符切片硬断言（`source[start:end] == quote`，用 `tools/verify_grounding_assertions.py`）、关键资产 SHA-256 清单、禁止硬编码伪造数据。Reviewer 在沙箱中用同样的工具复跑。
@@ -50,7 +50,8 @@
 - **SPEC_DEFECT**：直接上报，不自行修改，不计入退回轮次。工单保持 `in_progress`。
 - **上报后恢复**，按上报原因处理：
   - **工单已被改为 `superseded`**：先提交旧工单已有的各轮评审记录，然后回到第 4 节第 1 步，做可开工的新工单。
-  - **Principal 作了裁定，或修订了 Spec 但工单仍有效**：以 Round N+1 重新提审，并在提审报告第三节写明裁定原话和出处，供 Reviewer 核对。实现无需改动时，提审 commit 填当时的 HEAD（须已包含 Spec 修订的提交），不填旧 commit。
+  - **Reviewer 在等 Principal 确认裁定**：不增加轮次，继续等同一轮的裁决。
+  - **Principal 另外作了裁定，或修订了 Spec 但工单仍有效**：以 Round N+1 重新提审，并在提审报告第三节写明裁定原话和出处，供 Reviewer 核对。实现无需改动时，提审 commit 填当时的 HEAD（须已包含 Spec 修订的提交），不填旧 commit。
   - **等不到裁决**：不增加轮次。先看验收报告是否已出现，没有就继续等；Reviewer 是新开的会话时，重新发送本轮【提审】通知。
   - **关单被拒**：Principal 已还原多余改动的，直接重新运行关单脚本；决定保留改动的，以 Round N+1 重新提审。
 - **goal 完成条件**：当前 Spec 下所有工单均为 `completed` 或 `superseded`，或已上报 Principal。

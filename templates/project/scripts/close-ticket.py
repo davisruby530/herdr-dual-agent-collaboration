@@ -10,7 +10,7 @@
 
 退出码：0 = 可以关单（或已关单）；1 = 拒绝，原因见 stderr，且未改动任何内容；64 = 用法错误
 
-本脚本用来防止疏漏，不能防止蓄意伪造：各 agent 使用同一系统用户，git 记录不足以证明身份。
+本脚本用来防止疏漏，不能防止蓄意伪造，也查不出还没提交就被删掉的评审记录：各 agent 使用同一系统用户，git 记录不足以证明身份。
 除本工单的评审记录外，被 .gitignore 排除的文件不在检查范围内，由提审报告中的 SHA-256 负责。
 """
 
@@ -26,8 +26,9 @@ from pathlib import Path
 VERDICTS = ("ACCEPTED", "CHANGES_REQUIRED", "SPEC_DEFECT")
 STATUS = re.compile(r"^((?:\*\*Status:\*\*|Status:)[ \t]*`?)([A-Za-z_-]+)(`?[ \t]*\r?)$", re.M)
 # 到空行或下一个字段为止
-BLOCKED = re.compile(r"^(?:\*\*Blocked by:\*\*|Blocked by:)[ \t]*(.*\S.*(?:\n|\Z)(?:(?!\*\*[^*\n]+:\*\*|Status:).*\S.*(?:\n|\Z))*)", re.M)
-CHECKBOX = re.compile(r"^(\s*[-*+] \[)[xX](\])", re.M)
+BLOCKED = re.compile(r"^(?:\*\*Blocked by:\*\*|Blocked by:)[ \t]*(.*\S.*(?:\n|\Z)(?:(?!\*\*[^*\n]+(?::\*\*|：\*\*|\*\*[:：])|Status:).*\S.*(?:\n|\Z))*)", re.M)
+STATUS_LINE = re.compile(r"^(?:\*\*Status:\*\*|Status:).*$", re.M)
+CHECKBOX = re.compile(r"^(\s*(?:[-*+]|\d+[.)]) \[)[xX](\])", re.M)
 
 
 class Rejected(Exception):
@@ -178,7 +179,7 @@ class Closer:
             raise Rejected("复验之后还有其他改动：" + "、".join(outside[:10]) + more)
 
     def check_ticket_text(self):
-        """除状态行和勾选框外，工单内容须与复验时一致。"""
+        """除状态行、勾选框和空白外，工单内容须与复验时一致。"""
         if self.opts.remote_tracker:
             return
         try:
@@ -188,10 +189,15 @@ class Closer:
 
         def normal(text):
             text = text.replace("\r\n", "\n").removeprefix("\ufeff")
-            return CHECKBOX.sub(r"\1 \2", STATUS.sub(r"\1-\3", text))
+            text = CHECKBOX.sub(r"\1 \2", STATUS_LINE.sub("", text, count=1))
+            return [line.rstrip() for line in text.split("\n") if line.strip()]
 
         if normal(reviewed) != normal(self.read(self.ticket, "工单文件")):
             raise Rejected(f"复验之后工单内容有改动（状态行和勾选框除外）：{self.ticket}")
+
+    def is_record(self, path):
+        name = path.rsplit("/", 1)[-1]
+        return bool(re.fullmatch(rf"{self.opts.number}-(?:(?:submission|acceptance)-round[1-9]\d*\.md|evidence-round[1-9]\d*\.json)", name))
 
     def check_deleted_reports(self):
         """复验之后入库过的评审记录不能再删除，否则最新一轮会被认错。"""
@@ -199,13 +205,14 @@ class Closer:
         gone = set(paths(self.git("log", "--full-history", "-m", "--diff-filter=D", "--no-renames", "--format=", "--name-only", "-z",
                                   f"{self.commit}..HEAD", "--", records)))
         gone |= set(paths(self.git("diff", "--name-only", "--diff-filter=D", "--no-renames", "-z", "HEAD", "--", records)))
-        gone = sorted(p for p in gone if not (self.root / p).exists())
+        gone = sorted(p for p in gone if self.is_record(p) and not (self.root / p).exists())
         if gone:
             raise Rejected("本工单的评审记录被删除，请先恢复：" + "、".join(gone))
 
     def check_ignored_reports(self):
         records = f":(top,glob){self.reviews}{self.opts.number}-*"
-        ignored = paths(self.git("ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--", records))
+        ignored = [p for p in paths(self.git("ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--", records))
+                   if self.is_record(p)]
         if ignored:
             raise Rejected("评审记录被 .gitignore 排除，不会入库；请改 .gitignore，或用 git add -f 加入：" + "、".join(ignored))
 
