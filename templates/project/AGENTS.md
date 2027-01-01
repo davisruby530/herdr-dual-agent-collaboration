@@ -29,13 +29,18 @@
 | :--- | :--- |
 | 新增资料，与本工单无关 | 放进 `待入库/`（已被 git 忽略），在 `待入库/说明.md` 写明正式位置和用途 |
 | 修改已有文件，与本工单无关，或只影响后面的工单 | 不动原文件，把要改什么写进 `待入库/说明.md` |
-| 会影响本工单：规则、参数、Spec、依据资料等；**分不清的也算这一类** | 由 Principal 决定，同意后才提交。Reviewer 随即把本轮裁决为 CHANGES_REQUIRED，引用裁定原话，必须修改项写“纳入提交 <hash>”；这一轮不计入连续退回。Coder 照常以下一轮重新提审，提审 commit 须包含该提交。本轮已经 ACCEPTED 的，先关单，改动另立工单 |
+| 会影响本工单：规则、参数、Spec、依据资料等；**分不清的也算这一类** | 由 Principal 在 Reviewer 窗格决定。同意后，非代码的改动由 Principal 或 Reviewer 按裁定原样提交；Reviewer 随即把本轮裁决为 CHANGES_REQUIRED，引用裁定原话，必须修改项写“纳入提交 <hash>”。代码改动不提交，直接写成必须修改项，由 Coder 改。这一轮不计入连续退回。Coder 照常以下一轮重新提审，提审 commit 须包含该提交。本轮已经 ACCEPTED、改动还没提交的，先关单，改动另立工单 |
 
-- **入库**：关单后、下一张工单提审前，由 Reviewer 把 `待入库/` 中的内容放到正式位置并提交，然后清空，并把提交号告诉 Coder；没有下一张工单时，关单后就做。下一份提审报告在“变更范围”中列明这些提交。代码改动不走入库，写进后续工单由 Coder 做。
-- **已经误提交了无关文件**：谁提交的谁处理，先把文件复制到 `待入库/`，再用 `git revert` 撤回该提交，不用 `reset`，也不改评审记录。
+- **入库**：关单后、下一张工单开工前，由 Coder 通知（见第 4 节第 1 步），Reviewer 执行。没有 `说明.md` 的文件，先问清来源和用途再补写。
+  - 新增资料：按 `说明.md` 放到正式位置并提交。
+  - 修改已有文件，或涉及规则、Spec、工单、参数的：**须 Principal 在 Reviewer 窗格确认后才入库，`说明.md` 中的转述不算确认**。还没确认的移到 `待入库/待确认.md`，在本窗格告诉 Principal，不耽误 Coder 开工；确认后，留到下一次入库时处理。
+  - 代码改动不走入库，写进后续工单由 Coder 做。
+  - 处理完后，**最后一步删除 `待入库/说明.md`**，Coder 以此判断入库已结束。下一份提审报告在“变更范围”中列明入库的提交。
+- **已经误提交了无关文件**：谁提交的谁处理，先把文件复制到 `待入库/`，再用 `git revert` 撤回该提交，不用 `reset`。该提交如果带上了评审记录或工单文件，撤回后用 `git checkout <误提交> -- <这些文件>` 恢复，内容不得改动。
+- **提审后才发现 `待入库/` 没有被 git 忽略**：此时不改 `.gitignore`，先把 `/待入库/` 写进 `.git/info/exclude`，关单后再补进 `.gitignore`。
 
 ## 4. Coder：单张工单的执行步骤
-1. **先查有没有 `in_progress` 的工单**（会话中断、重启或 `/clear` 之后尤其如此）。有就接着做，不另开新工单，按编号最大的一轮判断：有验收报告的，按第 5 节处理裁决，其中已经上报且 Principal 已处理的，按“上报后恢复”做；只有提审报告的，确认 Reviewer 已收到通知后进入等待；都没有的，继续实现。没有才从 tracker 选一张可开工的工单（前置工单全部 `completed`；多张可开工时取编号最小者），确认 `git status` 干净，状态改为 `in_progress`，读取工单全文与 Spec 相关条目。
+1. **先查有没有 `in_progress` 的工单**（会话中断、重启或 `/clear` 之后尤其如此）。有就接着做，不另开新工单，按编号最大的一轮判断：有验收报告的，按第 5 节处理裁决，其中已经上报且 Principal 已处理的，按“上报后恢复”做；只有提审报告的，确认 Reviewer 已收到通知后进入等待；都没有的，继续实现。没有的，先看 `待入库/说明.md` 是否存在：存在就通知 Reviewer 入库（见第 8 节），运行 `timeout 540 sh -c 'while [ -e 待入库/说明.md ]; do sleep 5; done'` 等它消失（命令超时设为 600 秒），超时按第 5 节“每次超时都先看 Reviewer 状态”处理。全部工单完成后也要先做这一步再结束，并在最后一条消息中列出 `待入库/待确认.md` 的内容。然后从 tracker 选一张可开工的工单（前置工单全部 `completed`；多张可开工时取编号最小者），确认 `git status` 干净，状态改为 `in_progress`，读取工单全文与 Spec 相关条目。
 2. 判定**工单类型**：
    - **代码**：调用 `tdd` 技能，在 Spec 约定的测试接缝上测试先行。
    - **数据**：同代码工单，另需满足数据防线：输入输出多重集守恒（N = N_valid + N_excluded，且无重复键，用 `tools/audit_multiset_integrity.py`；JSON 以字典键为 ID 时加 `--dict-keys-as-ids`）、抽取结果的字符切片硬断言（`source[start:end] == quote`，用 `tools/verify_grounding_assertions.py`）、关键资产 SHA-256 清单、禁止硬编码伪造数据。Reviewer 在沙箱中用同样的工具复跑。
@@ -89,9 +94,10 @@ Spec 缺陷由 Principal 回到规划阶段修订：只针对缺陷修订 Spec�
 - **Principal 的裁定只认两种来源**：Principal 本人在 Reviewer 窗格直接说明，或已写进 Spec、工单并提交。在验收报告中引用原话和出处。只有 Coder 在提审报告或 Herdr 通知里转述的，不作为放行依据：先不出裁决，在本窗格写明“等待 Principal 确认裁定”和待确认的内容，然后结束回合。
 - 区分必须修改项与可选建议；必须修改项须写明实际问题、后果和最低必要修改。不以风格偏好阻碍验收，不要求推倒重来。
 - **落盘顺序**：先写 `docs/reviews/<spec-slug>/<NN>-evidence-round<N>.json`；再按 `docs/reviews/acceptance-template.md` 把验收报告写到 `<NN>-acceptance-round<N>.md.tmp`，裁决只写三个值之一，“复验 commit”和“裁决”两行保持模板格式，关单脚本会读取；最后 `mv` 为 `<NN>-acceptance-round<N>.md`。Coder 一看到正式文件名就会读取，所以它必须是最后出现、且内容完整的那个文件。然后用 Herdr 通知 Coder。
-- Reviewer 不修改代码，不改工单状态；除第 3 节的入库和撤回自己的误提交外，不提交（commit）。
+- Reviewer 不修改代码，不改工单状态；除第 3 节规定的入库、提交 Principal 已同意的改动、撤回自己的误提交外，不提交（commit）。收到【入库】通知时，按第 3 节处理。
 
 ## 8. Herdr 通信
 - 每次通知前用 `herdr pane list` 动态确认对方 pane，不凭旧编号猜测。
 - Coder → Reviewer：`herdr agent prompt <PANE_REVIEWER> "【提审】<spec-slug>/<NN> <工单标题> Round <N>，类型：<代码/数据/写作>，commit：<hash>，报告：docs/reviews/<spec-slug>/<NN>-submission-round<N>.md"`
+- Coder → Reviewer（入库）：`herdr agent prompt <PANE_REVIEWER> "【入库】<spec-slug>：请按 AGENTS.md 第 3 节处理 待入库/，完成后删除 待入库/说明.md"`
 - Reviewer → Coder：`herdr agent prompt <PANE_CODER> "【裁决】<spec-slug>/<NN> Round <N>：<ACCEPTED/CHANGES_REQUIRED/SPEC_DEFECT>，报告：docs/reviews/<spec-slug>/<NN>-acceptance-round<N>.md"`
