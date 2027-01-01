@@ -333,6 +333,25 @@ class CommitTest(CloseTicketCase):
         self.write("新目录/新文件.py", "1\n")
         self.assert_rejected("新目录/新文件.py")
 
+    def test_unrelated_file_can_wait_in_ignored_folder(self):
+        self.write(".gitignore", "/待入库/\n")
+        self.commit("ignore")
+        self.reviewed()
+        self.write("资料.md", "新资料\n")
+        self.assert_rejected("待入库/")
+        (self.dir / "待入库").mkdir()
+        (self.dir / "资料.md").rename(self.dir / "待入库/资料.md")
+        self.assertEqual(self.run_script("--close").returncode, 0)
+        self.assertTrue((self.dir / "待入库/资料.md").is_file())
+
+    def test_unrelated_commit_can_be_reverted(self):
+        self.reviewed()
+        self.write("资料.md", "新资料\n")
+        self.commit("extra")
+        self.assert_rejected("git revert")
+        self.git("revert", "--no-edit", "HEAD")
+        self.assertEqual(self.run_script("--close").returncode, 0)
+
     def test_code_moved_into_reviews(self):
         self.reviewed()
         self.git("mv", "app.py", f"{REVIEWS}/app.py")

@@ -121,7 +121,16 @@ scripts/wait-for-verdict.sh docs/reviews/<spec-slug>/<NN>-acceptance-round<N>.md
 - **SPEC_DEFECT**：问题出在 Spec 或工单本身，直接上报，不计入退回轮次；
 - **goal 完成条件**：当前 Spec 下全部工单为 `completed` 或 `superseded`，或已上报。goal 的完成条件里必须包含"或已上报"，否则上报后 Stop hook 仍会让 Coder 继续工作。
 
-### 4. 上报 Principal
+### 4. 提审到关单期间要加资料或改文件
+关单脚本会比较“Reviewer 复验的版本”和“现在的版本”，除本 Spec 的评审记录和工单文件外，多出任何改动都拒绝，未提交的新文件也算。这是有意的：防止没审过的内容跟着过关，所以不给“参考资料”之类的目录开免检，它们可能正是计算依据。
+
+- **与本工单无关**：新资料放进 `待入库/`，对已有文件的修改记在 `待入库/说明.md`，关单后、下一张工单提审前由 Reviewer 入库；
+- **会影响本工单，或分不清**：由 Principal 决定，同意后提交，本工单重新提审一轮，不计入连续退回；
+- **已经误提交**：用 `git revert` 撤回。脚本只看最终差别，撤回后不影响关单。
+
+Coder 实现期间不受此限。规则全文见 `AGENTS.md` 第 3 节。
+
+### 5. 上报 Principal
 遇到以下任一情况，Coder 停止推进，在最后一条消息以【上报】开头写明原因与相关文件：
 - 同一工单连续 3 轮为 CHANGES_REQUIRED（Principal 仲裁后从下一轮重新计数）；
 - Coder 不认可某个必须修改项；
@@ -248,7 +257,7 @@ $$N = N_{\text{valid}} + N_{\text{excluded}}$$
 - [ ] 1. 复制项目骨架：`cp -rn templates/project/. <项目根目录>/`。这会放入 `AGENTS.md`、`CLAUDE.md`（内容为 `@AGENTS.md`，因为 Claude Code 只读 `CLAUDE.md`）、`docs/reviews/` 下的两份评审模板、等待脚本 `scripts/wait-for-verdict.sh`、关单脚本 `scripts/close-ticket.py`、数据防线工具 `tools/`，以及给人看的操作说明 `docs/agents/collaboration-quickstart.md`，路径与 `AGENTS.md` 的引用一致。项目必须是 git 仓库（Coder 按工单提交，Reviewer 用 worktree 复验）。若项目已有 `AGENTS.md`/`CLAUDE.md`，`-n` 会跳过它们，需要手工合并。
 - [ ] 2. 运行 `/setup-matt-pocock-skills`，配置 tracker（本地 `.scratch` 或 GitHub 等）。由于骨架已放入 `CLAUDE.md`，setup 会把 `## Agent skills` 一节写进 `CLAUDE.md`；pi、Codex 读不到这一节，但 `AGENTS.md` 第 0 节直接指向 `docs/agents/issue-tracker.md`，所以不影响它们。
 - [ ] 3. 启动 Herdr，开两个窗格分别运行 Coder 与 Reviewer，用 `herdr pane list` 确认，并在 Reviewer 窗格发出启动语（见第五节）。
-- [ ] 4. 规划阶段：`/grill-with-docs` → `/to-spec` → `/to-tickets`，批准拆分方案，然后提交骨架文件、`docs/agents/` 下的配置、Spec 和工单，直到 `git status` 干净。
+- [ ] 4. 规划阶段：`/grill-with-docs` → `/to-spec` → `/to-tickets`，批准拆分方案；把测试缓存和 `/待入库/` 写进 `.gitignore`，然后提交骨架文件、`docs/agents/` 下的配置、Spec 和工单，直到 `git status` 干净。
 - [ ] 5. 执行阶段：在 Coder 窗格发出 `/goal`，观察第一张工单走完一次完整的提审与验收闭环。
 - [ ] 6. （可选）用 `templates/ticket-index.md` 维护给人看的工单索引，放在 `docs/agents/ticket-index.md`。不要叫 `issue-tracker.md`，那个文件名已被 setup 用于 tracker 配置。
 

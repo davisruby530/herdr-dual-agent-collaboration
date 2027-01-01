@@ -15,7 +15,7 @@ description: 在项目中建立并启动 Herdr 双智能体协作（Coder 逐单
 ## 安装
 
 1. 确认项目是 git 仓库。
-2. `cp -rn <本技能目录>/assets/project/. <项目根目录>/`。完成标准：逐个核对骨架文件，被 `-n` 跳过的同名文件（常见是 `AGENTS.md`、`CLAUDE.md`）已把骨架内容手工合并进去；测试缓存已写进 `.gitignore`。
+2. `cp -rn <本技能目录>/assets/project/. <项目根目录>/`。完成标准：逐个核对骨架文件，被 `-n` 跳过的同名文件（常见是 `AGENTS.md`、`CLAUDE.md`）已把骨架内容手工合并进去；测试缓存和 `/待入库/` 已写进 `.gitignore`。
 3. 配置 tracker（`docs/agents/issue-tracker.md`、`domain.md`）：请用户运行 `/setup-matt-pocock-skills`；用户选择沿用现有本地约定时，在回复里说明缺这两个文件。
 4. 与用户确认角色分工是否照模板。分工有变（例如正文由 Reviewer 执笔、Coder 只核对），在 `AGENTS.md` 末尾增一节写明适用范围、执笔、核对、通过条件，执笔者不得自行判定通过。
 
@@ -34,6 +34,7 @@ description: 在项目中建立并启动 Herdr 双智能体协作（Coder 逐单
 ## 运行中的注意点
 
 - 每次通知前重新查窗格号。
+- 从提审到关单，不往项目里提交或放入其他文件；要加资料或改文件，按 `AGENTS.md` 第 3 节处理。
 - 被 `.gitignore` 排除的复验材料（数据、DOCX、PDF、私有语料）在提审报告里列路径与 SHA-256。
 - 对方长时间无动静时先用 `herdr agent get`、`herdr agent read` 看它的状态，常见原因是停在权限确认上；不替它批准。Coder 连续 3 次等待超时且没有进展就上报。
 - 需要用户本人完成的事项（裁定、盲判、手改稿）在工单里写明由谁做，Coder 不得代填，缺材料时按【上报】停下。

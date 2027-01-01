@@ -176,7 +176,9 @@ class Closer:
         outside = sorted(p for p in changed if not self.allowed(p))
         if outside:
             more = f" 等 {len(outside)} 个" if len(outside) > 10 else ""
-            raise Rejected("复验之后还有其他改动：" + "、".join(outside[:10]) + more)
+            raise Rejected("复验之后还有其他改动：" + "、".join(outside[:10]) + more +
+                           "\n处理办法：与本工单无关的，先移到 待入库/（已提交的用 git revert 撤回），关单后再入库；"
+                           "会影响本工单的，由负责人决定，同意后重新提审一轮")
 
     def check_ticket_text(self):
         """除状态行、勾选框和空白外，工单内容须与复验时一致。"""
