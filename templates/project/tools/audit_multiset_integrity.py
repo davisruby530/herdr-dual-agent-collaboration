@@ -31,6 +31,70 @@ class MissingIdError(ValueError):
     """记录缺少唯一 ID。缺 ID 的记录无法对账，必须显式失败而不是当作空串放行。"""
 
 
+class UnsupportedWrapperError(ValueError):
+    """JSON 顶层包装结构无法识别。不能把包装字段名误当成记录 ID。"""
+
+
+WRAPPER_KEYS = ("items", "data")
+
+
+def find_nested_wrapper(value: Any, path: str = "") -> str:
+    """在嵌套对象里查找字段名为 items 或 data 且值为列表的结构，返回字段路径。
+
+    找不到时返回空串。顶层对象里出现这类嵌套包装时，不能把外层字段名当作记录 ID。
+    """
+    if isinstance(value, dict):
+        for key, child in value.items():
+            child_path = f"{path}.{key}" if path else key
+            if key in WRAPPER_KEYS and isinstance(child, list):
+                return child_path
+            found = find_nested_wrapper(child, child_path)
+            if found:
+                return found
+    return ""
+
+
+def unwrap_records(data: Any, filepath: Path) -> Any:
+    """解析 JSON 顶层结构：记录列表、已知包装对象，或以字典键作为 ID 的对象。
+
+    返回记录列表；返回 None 表示应按字典键作为 ID 处理。
+    不认识的包装结构（如字段值为列表但字段名不在支持列表中）必须报错。
+    """
+    if isinstance(data, list):
+        return data
+    if isinstance(data, dict):
+        for top_key, value in data.items():
+            if isinstance(value, dict):
+                nested = find_nested_wrapper(value, top_key)
+                if nested:
+                    raise UnsupportedWrapperError(
+                        f"{filepath}: 不认识的包装结构，字段 '{top_key}' 内的对象包含列表字段 '{nested}'；"
+                        f"支持的顶层包装字段为 {', '.join(WRAPPER_KEYS)}，"
+                        f"不能把外层字段名 '{top_key}' 当作记录 ID"
+                    )
+        for key in WRAPPER_KEYS:
+            if key in data:
+                if isinstance(data[key], list):
+                    return data[key]
+                raise UnsupportedWrapperError(
+                    f"{filepath}: 不支持的包装结构，字段 '{key}' 的值应为记录列表，"
+                    f"实际为 {type(data[key]).__name__}；支持的包装字段为 {', '.join(WRAPPER_KEYS)}"
+                )
+        list_keys = [k for k, v in data.items() if isinstance(v, list)]
+        if list_keys:
+            raise UnsupportedWrapperError(
+                f"{filepath}: 不认识的包装结构，字段 '{list_keys[0]}' 的值是列表；"
+                f"支持的包装字段为 {', '.join(WRAPPER_KEYS)}，"
+                "或者使用以字典键作为 ID 的对象"
+            )
+        # 字典的键本身就是 ID
+        return None
+    raise UnsupportedWrapperError(
+        f"{filepath}: 不认识的 JSON 顶层结构 {type(data).__name__}；"
+        "应为记录列表、包装对象（字段 items 或 data）或以字典键作为 ID 的对象"
+    )
+
+
 def record_id(item: Any, id_key: str, filepath: Path, position: int) -> str:
     """取记录的唯一 ID；依次尝试 id_key、paper_id、doc_id，全部缺失或为空则报错"""
     if not isinstance(item, dict):
@@ -64,11 +128,10 @@ def extract_ids_from_file(filepath: Path, id_key: str = "id") -> List[str]:
     elif suffix == ".json":
         with open(filepath, "r", encoding="utf-8") as f:
             data = json.load(f)
-            if isinstance(data, dict) and isinstance(data.get("items"), list):
-                data = data["items"]
-            if isinstance(data, list):
-                ids = [record_id(item, id_key, filepath, i) for i, item in enumerate(data, 1)]
-            elif isinstance(data, dict):
+            records = unwrap_records(data, filepath)
+            if records is not None:
+                ids = [record_id(item, id_key, filepath, i) for i, item in enumerate(records, 1)]
+            else:
                 # 字典的键本身就是 ID
                 ids = [record_id(k, id_key, filepath, i) for i, k in enumerate(data.keys(), 1)]
     else:
@@ -99,11 +162,17 @@ def audit_multiset(
         raw_ids = extract_ids_from_file(raw_file, id_key=id_key)
         valid_ids = extract_ids_from_file(valid_file, id_key=id_key)
         excluded_ids = extract_ids_from_file(excluded_file, id_key=id_key) if excluded_file else []
-    except MissingIdError as e:
+    except (MissingIdError, UnsupportedWrapperError) as e:
         print(f"[FAIL] {e}", file=sys.stderr)
         return 1
 
     n_raw = len(raw_ids)
+    if n_raw == 0:
+        print(
+            f"[FAIL] 原始集合为空（{raw_file}）：没有可对账的记录，不能判定守恒成立。",
+            file=sys.stderr,
+        )
+        return 1
     n_valid = len(valid_ids)
     n_excluded = len(excluded_ids)
 

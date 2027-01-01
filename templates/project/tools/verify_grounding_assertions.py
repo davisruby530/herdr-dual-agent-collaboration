@@ -43,8 +43,18 @@ def get_id(item: Dict[str, Any], id_field: str) -> str:
 
 
 def load_corpus(corpus_path: Path, id_field: str = "id", text_field: str = "text") -> Dict[str, str]:
-    """加载原始语料库为 {doc_id: raw_text} 字典"""
+    """加载原始语料库为 {doc_id: raw_text} 字典；发现重复 ID 时报错并列出重复项"""
     corpus = {}
+    duplicates = set()
+
+    def add_record(doc_id: str, raw_text: str) -> None:
+        if not doc_id:
+            return
+        if doc_id in corpus:
+            duplicates.add(doc_id)
+        else:
+            corpus[doc_id] = raw_text
+
     if corpus_path.suffix.lower() == ".jsonl":
         with open(corpus_path, "r", encoding="utf-8") as f:
             for line_no, line in enumerate(f, 1):
@@ -52,10 +62,7 @@ def load_corpus(corpus_path: Path, id_field: str = "id", text_field: str = "text
                 if not line:
                     continue
                 item = json.loads(line)
-                doc_id = get_id(item, id_field)
-                raw_text = item.get(text_field, "")
-                if doc_id:
-                    corpus[doc_id] = raw_text
+                add_record(get_id(item, id_field), item.get(text_field, ""))
     else:
         with open(corpus_path, "r", encoding="utf-8") as f:
             data = json.load(f)
@@ -75,10 +82,12 @@ def load_corpus(corpus_path: Path, id_field: str = "id", text_field: str = "text
                     corpus[str(k)] = v if isinstance(v, str) else v.get(text_field, "")
             else:
                 for item in items:
-                    doc_id = get_id(item, id_field)
-                    raw_text = item.get(text_field, "")
-                    if doc_id:
-                        corpus[doc_id] = raw_text
+                    add_record(get_id(item, id_field), item.get(text_field, ""))
+
+    if duplicates:
+        raise ValueError(
+            "语料库中存在重复的文档 ID: " + ", ".join(sorted(duplicates))
+        )
 
     return corpus
 
@@ -95,7 +104,11 @@ def verify_grounding(
     allow_full_span: bool = False
 ) -> int:
     print(f"[*] 载入原始语料: {corpus_path}")
-    corpus = load_corpus(corpus_path, id_field=id_field, text_field=text_field)
+    try:
+        corpus = load_corpus(corpus_path, id_field=id_field, text_field=text_field)
+    except ValueError as exc:
+        print(f"[FAIL] {exc}，拒绝放行。", file=sys.stderr)
+        return 1
     print(f"    - 成功索引底账文档: {len(corpus):,} 篇")
 
     print(f"[*] 读取待核验抽取数据: {extractions_path}")
